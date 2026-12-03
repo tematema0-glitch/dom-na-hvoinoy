@@ -1,0 +1,26 @@
+html.off-booking-form, html.off-booking-form body {
+  background: #1b1b18;
+  color: #f7f5ed;
+  min-height: 100%;
+  width: 100%;
+}
+.off-booking-form body { margin: 0; overflow-x: hidden; }
+.off-booking-form body > header, .off-booking-form body > footer,
+.off-booking-form .house-layout > :not(#booking),
+.off-booking-form #booking .guest-calendar-wrap { display: none !important; }
+.off-booking-form main, .off-booking-form .house-layout {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.off-booking-form #booking {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  padding: 12px 4px 16px;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.off-booking-form #booking > h2 { font-size: 1.15rem; }

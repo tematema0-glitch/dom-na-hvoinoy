@@ -1,5 +1,6 @@
 import express from 'express';
 import { handlePricingAction } from './pricing-updates.js';
+import { newTheme, preserveClassicView, readTheme, registerAppearanceRoutes, renderBookingView, renderNewTheme } from './site-appearance.js';
 import { DEFAULT_SNOWFALL_SETTINGS, normalizeSnowfallSettings } from './public/snowfall-config.js';
 import { saveBirthdayRecord, deleteBirthdayRecord } from './birthday-clients.js';
 import { applyAvailabilityChange } from './calendar-availability.js';
@@ -530,6 +531,8 @@ app.post('/api/telegram/webhook',async(req,res,next)=>{
 });
 setInterval(()=>sendPending().catch(error=>console.error('Telegram outbox retry failed',error.code||error.name)),60*1000).unref();
 
+registerAppearanceRoutes(app,pool,requireAdmin);
+
 // Protected API prepared for a future ChatGPT/MCP connector.
 app.get('/admin-api/health',(req,res)=>{if(!requireAdmin(req,res))return;res.json({ok:true,service:'dom-na-hvoinoy'});});
 
@@ -543,12 +546,30 @@ app.use((error,req,res,next)=>{
 });
 app.get('/',async(req,res,next)=>{try{
  let html=await readFile(path.join(__dirname,'public','index.html'),'utf8');
+ const companionView=req.query.view==='booking';
+ res.setHeader('Cache-Control','no-store');
+ if(!preserveClassicView(req)){
+  const theme=await readTheme(pool).catch(error=>{
+   console.error('Site appearance unavailable, serving classic',error.code||error.name);
+  });
+  if(theme===newTheme){
+   try{return res.type('html').send(await renderNewTheme(html));}
+   catch(error){console.error('New appearance unavailable, serving classic',error.code||error.name);}
+  }
+ }
+ if(companionView){
+  res.setHeader('X-Robots-Tag','noindex, nofollow');
+  try{return res.type('html').send(renderBookingView(html));}
+  catch(error){console.error('Embedded booking form unavailable',error.code||error.name);}
+ }else if(req.query.view==='classic'){
+  res.setHeader('X-Robots-Tag','noindex, nofollow');
+ }
  // Keep the canonical metadata and structured data from the maintained HTML file.
  // Replacing them here previously discarded SEO updates at request time.
  const styles=['<link rel="stylesheet" href="/booking-payment-info.css">'].filter(style=>!html.includes(style)).join('');
  if(styles)html=html.replace(/<\/head>/i,`${styles}</head>`);
  const scripts=['<script type="module" src="/house-gallery.js"></script>','<script type="module" src="/guest-cabinet.js"></script>','<script type="module" src="/admin-enhancements.js"></script>','<script type="module" src="/admin-price-calendar.js"></script>','<script type="module" src="/admin-availability-calendar.js"></script>','<script type="module" src="/admin-income-dashboard.js"></script>','<script type="module" src="/admin-birthdays.js"></script>','<script type="module" src="/snowfall.js"></script>','<script type="module" src="/admin-snowfall.js"></script>','<script type="module" src="/booking-payment-info.js"></script>','<script defer src="/seo-analytics.js"></script>'].filter(script=>!html.includes(script)).join('');
- if(scripts)html=html.replace(/<\/body>/i,`${scripts}</body>`);
+ html=html.replace(/<\/body>/i,`${scripts}<script type="module" src="/admin-site-appearance.js"></script></body>`);
  res.setHeader('Cache-Control','no-store');
  res.type('html').send(html);
 }catch(error){next(error);}});

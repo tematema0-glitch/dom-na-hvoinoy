@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10100f">
+  <!--SITE_METADATA-->
+  <link rel="icon" href="/off-experience/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" as="image" type="image/avif" media="(max-width: 700px)" imagesrcset="/off-experience/assets/photos/hero-mobile-540.avif 540w, /off-experience/assets/photos/hero-mobile-780.avif 780w" imagesizes="100vw" fetchpriority="high">
+  <link rel="preload" as="image" type="image/avif" media="(min-width: 701px)" imagesrcset="/off-experience/assets/photos/hero-desktop-900.avif 900w, /off-experience/assets/photos/hero-desktop-1280.avif 1280w" imagesizes="100vw" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/off-experience/assets/fonts/roboto-condensed-cyr.woff2">
+  <link rel="stylesheet" href="/off-experience/site.css">
+  <link rel="stylesheet" href="/off-experience/booking-bridge.css">
+  <script type="module" src="/off-experience/js/site.js" fetchpriority="low"></script>
+</head>
+<body id="top">
+  <!--SITE_ANALYTICS_NOSCRIPT-->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="bed" viewBox="0 0 32 32"><path d="M3 26v-9l3-8h20l3 8v9M3 23h26M3 17h26M7 17v-4h7v4m4 0v-4h7v4"/></symbol>
+    <symbol id="people" viewBox="0 0 32 32"><circle cx="16" cy="10" r="4"/><path d="M9 27v-4a7 7 0 0 1 14 0v4M3 25v-4a6 6 0 0 1 5-6m21 10v-4a6 6 0 0 0-5-6"/><circle cx="6" cy="11" r="3"/><circle cx="26" cy="11" r="3"/></symbol>
+    <symbol id="sauna" viewBox="0 0 32 32"><path d="M5 20h22v5H5zm3 5v4m16-4v4M10 16c2-3-3-5-1-8m7 8c2-3-3-5-1-8 1-1 1-3 1-4m6 12c2-3-3-5-1-8"/></symbol>
+    <symbol id="fire" viewBox="0 0 32 32"><path d="M16 3c0 5 7 7 7 12 2-1 3-3 3-5 9 13-2 19-9 19C6 29 2 20 8 13c0 3 2 4 4 5-2-6 4-10 4-15Z"/><path d="M16 28c-5-3-3-6 0-10 4 2 6 7 2 10"/></symbol>
+    <symbol id="mic" viewBox="0 0 32 32"><path d="m12 19-8 8a2 2 0 0 0 3 3l9-10M18 21c-4 1-8-2-8-6s4-9 8-11 10 1 10 6c0 4-5 10-10 11Z"/></symbol>
+    <symbol id="wifi" viewBox="0 0 32 32"><path d="M3 12a21 21 0 0 1 26 0M7 17a15 15 0 0 1 18 0m-14 5a8 8 0 0 1 10 0"/><circle cx="16" cy="27" r="1"/></symbol>
+  </svg>
+  <a class="skip-link" href="#about">К содержанию</a>
+  <header class="site-header" data-navigation>
+    <div class="shell header-inner">
+      <a class="brand" href="#top" aria-label="Собери своих — к началу">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Собери<br>своих</span>
+      </a>
+      <span class="brand-place">Дом<br>на Хвойной</span>
+      <nav class="desktop-nav" aria-label="Основная навигация">
+        <a href="#about">О доме</a><a href="#amenities">Удобства</a><a href="#gallery">Галерея</a>
+      </nav>
+      <a class="cta header-cta" href="#booking" data-book><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></a>
+      <button class="menu-button" type="button" data-menu aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false" aria-label="Открыть меню"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="hero-title" data-motion-section="hero">
+      <div class="hero-stage" data-hero-stage aria-hidden="true">
+        <div class="hero-frame hero-default" data-hero-frame data-asset="facade"><picture>
+          <source type="image/avif" media="(max-width: 700px)" srcset="/off-experience/assets/photos/hero-mobile-540.avif 540w, /off-experience/assets/photos/hero-mobile-780.avif 780w" sizes="100vw">
+          <source type="image/avif" media="(min-width: 701px)" srcset="/off-experience/assets/photos/hero-desktop-900.avif 900w, /off-experience/assets/photos/hero-desktop-1280.avif 1280w" sizes="100vw">
+          <source media="(max-width: 700px)" srcset="/off-experience/assets/photos/hero-mobile-540.webp 540w, /off-experience/assets/photos/hero-mobile-780.webp 780w" sizes="100vw">
+          <img src="/off-experience/assets/photos/hero-desktop-1280.webp" srcset="/off-experience/assets/photos/hero-desktop-900.webp 900w, /off-experience/assets/photos/hero-desktop-1280.webp 1280w" sizes="100vw" width="1280" height="873" alt="" fetchpriority="high" decoding="async">
+        </picture></div>
+        <div class="hero-shade"></div>
+      </div>
+      <div class="shell hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow hero-location" data-intro>Екатеринбург</p>
+          <h1 id="hero-title" class="hero-title" aria-label="Собери своих">
+            <span class="line"><span data-hero-line>Собери</span></span>
+            <span class="line accent"><span data-hero-line data-accent-word>своих</span></span>
+          </h1>
+          <p class="hero-description" data-intro>Большой дом для главного —<br>встречи с близкими</p>
+          <a class="cta hero-cta" data-book data-intro href="#booking"><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></a>
+        </div>
+        <div class="hero-bottom">
+          <div class="hero-controls" aria-label="Фотографии первого экрана" data-hero-controls hidden>
+            <span class="hero-count" data-hero-count aria-hidden="true">01 / 04</span>
+            <div class="hero-steps" data-hero-steps></div>
+            <button class="hero-pause" type="button" aria-label="Поставить смену кадров на паузу" data-hero-pause><span aria-hidden="true"></span></button>
+          </div>
+          <span class="hero-caption" data-hero-caption>Дом<br>на Хвойной</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="welcome" aria-labelledby="welcome-title" data-motion-section="living">
+      <div class="shell welcome-inner">
+        <div class="welcome-copy">
+          <span class="slash" data-slash aria-hidden="true"></span>
+          <h2 class="display welcome-title" id="welcome-title" data-heading><span>Пространство</span><span>для ваших</span><span>встреч</span></h2>
+        </div>
+        <div class="welcome-angle">
+          <div class="media welcome-media" data-media data-parallax data-asset="living"><div class="media-reveal">
+            <img src="/off-experience/assets/photos/living-768.webp" srcset="/off-experience/assets/photos/living-400.webp 400w, /off-experience/assets/photos/living-768.webp 768w, /off-experience/assets/photos/living-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 62vw" width="1290" height="933" loading="lazy" decoding="async" alt="Гостиная с большим диваном и камином">
+          </div></div>
+        </div>
+      </div>
+    </section>
+    <ul class="shell facts" id="amenities" aria-label="Удобства дома" data-motion-section="living">
+      <li data-stagger><svg class="icon"><use href="#bed"/></svg><span>5 спален</span></li>
+      <li data-stagger><svg class="icon"><use href="#people"/></svg><span>13 спальных<br>мест</span></li>
+      <li data-stagger><svg class="icon"><use href="#sauna"/></svg><span>Сауна</span></li>
+      <li data-stagger><svg class="icon"><use href="#fire"/></svg><span>Камин</span></li>
+      <li data-stagger><svg class="icon"><use href="#mic"/></svg><span>Караоке</span></li>
+      <li data-stagger><svg class="icon"><use href="#wifi"/></svg><span>Wi‑Fi</span></li>
+    </ul>
+
+    <nav class="shell room-strip" aria-label="Фотографии комнат" data-motion-section="gallery">
+      <a class="room-tile" href="#table" data-gallery-open="dining" data-pointer><div class="media" data-media="strip" data-asset="dining"><div class="media-reveal"><img src="/off-experience/assets/photos/dining-400.webp" width="1290" height="1620" loading="lazy" decoding="async" alt=""></div></div><span>Столовая <svg class="icon"><use href="#arrow"/></svg></span></a>
+      <a class="room-tile" href="#sauna-room" data-gallery-open="sauna" data-pointer><div class="media" data-media="diagonal" data-asset="sauna"><div class="media-reveal"><img src="/off-experience/assets/photos/sauna-400.webp" width="1290" height="1663" loading="lazy" decoding="async" alt=""></div></div><span>Сауна <svg class="icon"><use href="#arrow"/></svg></span></a>
+      <a class="room-tile" href="#bedrooms" data-gallery-open="bedroom" data-pointer><div class="media" data-media="iris" data-asset="bedroom"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-400.webp" width="1290" height="1662" loading="lazy" decoding="async" alt=""></div></div><span>Спальни <svg class="icon"><use href="#arrow"/></svg></span></a>
+      <a class="room-tile" href="#garden" data-gallery-open="garden" data-pointer><div class="media" data-media="shutters" data-asset="garden"><div class="media-reveal"><img src="/off-experience/assets/photos/garden-400.webp" width="1290" height="1676" loading="lazy" decoding="async" alt=""></div></div><span>Беседка <svg class="icon"><use href="#arrow"/></svg></span></a>
+    </nav>
+
+    <section class="shell chapter arrival" id="about" aria-labelledby="arrival-title" data-motion-section="entrance">
+      <div class="chapter-copy">
+        <p class="eyebrow" data-slash>Дом на Хвойной</p>
+        <h2 class="display chapter-title" id="arrival-title" data-heading><span>Заходите.</span><span class="accent">Все свои</span></h2>
+        <p class="chapter-text" data-copy>Откройте дверь, оставьте город за порогом. В доме на Хвойной есть место для длинных ужинов, тихого утра и всех, кого вы хотите позвать.</p>
+        <a class="text-link" href="#living">Заглянуть в гостиную <svg class="icon"><use href="#arrow"/></svg></a>
+      </div>
+      <figure class="chapter-figure">
+        <div class="media photo-bevel" data-media data-parallax data-asset="entry"><div class="media-reveal"><img src="/off-experience/assets/photos/entry-768.webp" srcset="/off-experience/assets/photos/entry-400.webp 400w, /off-experience/assets/photos/entry-768.webp 768w, /off-experience/assets/photos/entry-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 55vw" width="1290" height="1669" loading="lazy" decoding="async" alt="Крыльцо, входная дверь и окна дома на Хвойной"></div></div>
+        <figcaption>Вход в дом</figcaption>
+      </figure>
+    </section>
+
+    <section class="living chapter-wide" id="living" aria-labelledby="living-title" data-motion-section="living">
+      <div class="shell">
+        <div class="wide-heading">
+          <div><p class="eyebrow" data-slash>Гостиная</p><h2 class="display chapter-title" id="living-title" data-heading><span>Место</span><span>для всех</span></h2></div>
+          <p class="chapter-text" data-copy>Большой диван, камин и караоке. Здесь удобно провести весь вечер вместе.</p>
+        </div>
+        <a class="photo-link" href="/off-experience/assets/photos/living-1280.webp" data-gallery-open="living" aria-label="Увеличить фотографию гостиной" data-pointer>
+          <div class="media living-media photo-slice" data-media data-parallax data-asset="living"><div class="media-reveal"><img src="/off-experience/assets/photos/living-1280.webp" srcset="/off-experience/assets/photos/living-400.webp 400w, /off-experience/assets/photos/living-768.webp 768w, /off-experience/assets/photos/living-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 90vw" width="1290" height="933" loading="lazy" decoding="async" alt="Общий вид гостиной, дивана и камина"></div></div>
+          <span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="shell chapter table-chapter" id="table" aria-labelledby="table-title" data-motion-section="dining">
+      <figure class="chapter-figure">
+        <div class="media" data-media data-parallax data-asset="dining"><div class="media-reveal"><img src="/off-experience/assets/photos/dining-768.webp" srcset="/off-experience/assets/photos/dining-400.webp 400w, /off-experience/assets/photos/dining-768.webp 768w, /off-experience/assets/photos/dining-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 48vw" width="1290" height="1620" loading="lazy" decoding="async" alt="Накрытый стол с посудой и бокалами"></div></div>
+        <figcaption>Обеденная зона</figcaption>
+      </figure>
+      <div class="chapter-copy">
+        <p class="eyebrow" data-slash>Столовая</p>
+        <h2 class="display chapter-title" id="table-title" data-heading><span>За одним</span><span class="accent">столом</span></h2>
+        <p class="chapter-text" data-copy>На кухне можно приготовить ужин, накрыть стол и остаться за ним допоздна.</p>
+      </div>
+    </section>
+
+    <section class="fireside" id="fireplace" aria-labelledby="fire-title" data-motion-section="fireplace">
+      <div class="media fireside-media" data-media data-parallax data-asset="fireplace"><div class="media-reveal"><img src="/off-experience/assets/photos/fireplace-1280.webp" srcset="/off-experience/assets/photos/fireplace-768.webp 768w, /off-experience/assets/photos/fireplace-1280.webp 1280w" sizes="100vw" width="1290" height="1670" loading="lazy" decoding="async" alt="Камин с подсветкой в гостиной"></div></div>
+      <div class="shell fireside-copy">
+        <p class="eyebrow" data-slash>У камина</p>
+        <h2 class="display chapter-title" id="fire-title" data-heading><span>Вечер</span><span class="accent">потеплее</span></h2>
+      </div>
+    </section>
+
+    <section class="sauna-chapter" id="sauna-room" aria-labelledby="sauna-title" data-motion-section="sauna">
+      <div class="section-angle" data-boundary aria-hidden="true"></div>
+      <div class="shell chapter">
+        <div class="chapter-copy">
+          <p class="eyebrow" data-slash>Сауна</p>
+          <h2 class="display chapter-title" id="sauna-title" data-heading><span>Включите</span><span>тепло</span></h2>
+          <p class="chapter-text" data-copy>Деревянная парная прямо в доме. После сауны можно выйти на воздух и вернуться к своим.</p>
+          <a class="text-link" href="/off-experience/assets/photos/sauna-1280.webp" data-gallery-open="sauna">Посмотреть сауну <svg class="icon"><use href="#arrow"/></svg></a>
+        </div>
+        <figure class="chapter-figure">
+          <div class="media photo-bevel" data-media data-parallax data-asset="sauna"><div class="media-reveal"><img src="/off-experience/assets/photos/sauna-768.webp" srcset="/off-experience/assets/photos/sauna-400.webp 400w, /off-experience/assets/photos/sauna-768.webp 768w, /off-experience/assets/photos/sauna-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 53vw" width="1290" height="1663" loading="lazy" decoding="async" alt="Деревянные полки в сауне"></div></div>
+          <figcaption>Парная</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="shell bedroom-chapter" id="bedrooms" aria-labelledby="bedroom-title" data-motion-section="bedrooms">
+      <div class="wide-heading">
+        <div><p class="eyebrow" data-slash>5 спален</p><h2 class="display chapter-title" id="bedroom-title" data-heading><span>Оставайтесь</span><span class="accent">до утра</span></h2></div>
+        <p class="chapter-text" data-copy>В доме 13 спальных мест. После общего вечера у каждого будет время отдохнуть.</p>
+      </div>
+      <div class="bedroom-grid">
+        <a class="photo-link" href="/off-experience/assets/photos/bedroom-1280.webp" data-gallery-open="bedroom" data-pointer aria-label="Увеличить фотографию первой спальни"><div class="media" data-media data-parallax data-asset="bedroom"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-768.webp" srcset="/off-experience/assets/photos/bedroom-400.webp 400w, /off-experience/assets/photos/bedroom-768.webp 768w, /off-experience/assets/photos/bedroom-1280.webp 1280w" sizes="(max-width: 700px) 60vw, 48vw" width="1290" height="1662" loading="lazy" decoding="async" alt="Спальня с двуспальной кроватью и двумя светильниками"></div></div><span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span></a>
+        <a class="photo-link" href="/off-experience/assets/photos/bedroom-two-1280.webp" data-gallery-open="bedroom-two" data-pointer aria-label="Увеличить фотографию второй спальни"><div class="media photo-bevel" data-media="shutters" data-parallax data-asset="bedroom-two"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-two-768.webp" srcset="/off-experience/assets/photos/bedroom-two-400.webp 400w, /off-experience/assets/photos/bedroom-two-768.webp 768w" sizes="(max-width: 700px) 40vw, 34vw" width="1290" height="1661" loading="lazy" decoding="async" alt="Вторая спальня у окна"></div></div><span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span></a>
+      </div>
+    </section>
+
+    <section class="garden" id="garden" aria-labelledby="garden-title" data-motion-section="outdoors">
+      <div class="shell chapter">
+        <figure class="chapter-figure">
+          <div class="media photo-slice" data-media data-parallax data-asset="garden"><div class="media-reveal"><img src="/off-experience/assets/photos/garden-768.webp" srcset="/off-experience/assets/photos/garden-400.webp 400w, /off-experience/assets/photos/garden-768.webp 768w, /off-experience/assets/photos/garden-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 58vw" width="1290" height="1676" loading="lazy" decoding="async" alt="Беседка с крышей и дорожка в саду"></div></div>
+          <figcaption>Беседка во дворе</figcaption>
+        </figure>
+        <div class="chapter-copy">
+          <p class="eyebrow" data-slash>Территория</p>
+          <h2 class="display chapter-title" id="garden-title" data-heading><span>Выйдите</span><span>в сад</span></h2>
+          <p class="chapter-text" data-copy>Утренний кофе на воздухе, обед под крышей беседки и время во дворе.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell gallery" id="gallery" aria-labelledby="gallery-title" data-motion-section="gallery">
+      <div class="wide-heading gallery-heading">
+        <div><p class="eyebrow" data-slash>Изнутри и снаружи</p><h2 class="display chapter-title" id="gallery-title" data-heading><span>Галерея</span></h2></div>
+        <div class="gallery-tabs" data-gallery-tabs aria-label="Категории фотографий" hidden>
+          <button type="button" data-category="all" aria-pressed="true">Все</button>
+          <button type="button" data-category="house" aria-pressed="false">Дом и двор</button>
+          <button type="button" data-category="common" aria-pressed="false">Общие зоны</button>
+          <button type="button" data-category="rest" aria-pressed="false">Спальни и сауна</button>
+          <span class="tab-marker" data-tab-marker aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="gallery-layout">
+        <div>
+          <a class="photo-link gallery-main" href="/off-experience/assets/photos/facade-1280.webp" data-gallery-main data-gallery-open="facade" aria-label="Увеличить фотографию дома" data-pointer>
+            <div class="media photo-bevel" data-media data-parallax data-asset="facade"><div class="media-reveal" data-gallery-layers><img src="/off-experience/assets/photos/facade-768.webp" srcset="/off-experience/assets/photos/facade-768.webp 768w, /off-experience/assets/photos/facade-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 62vw" width="1290" height="1713" loading="lazy" decoding="async" alt="Дом на Хвойной со стороны сада"></div></div>
+            <span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span>
+          </a>
+          <div class="gallery-bar" data-gallery-bar hidden>
+            <span data-gallery-caption aria-live="polite">Дом на Хвойной</span>
+            <div class="gallery-arrows">
+              <button type="button" class="icon-button previous" data-gallery-prev aria-label="Предыдущая фотография"><svg class="icon"><use href="#arrow"/></svg></button>
+              <span class="gallery-count" data-gallery-count></span>
+              <button type="button" class="icon-button" data-gallery-next aria-label="Следующая фотография"><svg class="icon"><use href="#arrow"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="gallery-thumbs" data-gallery-thumbs></div>
+      </div>
+    </section>
+
+    <section class="booking" id="booking" aria-labelledby="booking-title" data-motion-section="booking">
+      <div class="section-angle" data-boundary aria-hidden="true"></div>
+      <div class="shell booking-inner">
+        <div class="booking-copy">
+          <p class="eyebrow" data-slash>Выходные на Хвойной</p>
+          <h2 class="display chapter-title" id="booking-title" data-heading><span>Когда</span><span>встречаемся?</span></h2>
+          <p data-copy>Выберите даты и посмотрите предварительную стоимость проживания.</p>
+          <button class="cta cta-dark" type="button" data-book><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></button>
+          <noscript><p><a href="/?view=classic#booking">Открыть форму бронирования</a></p></noscript>
+        </div>
+        <div class="media booking-photo photo-slice" data-media data-parallax data-asset="entry"><div class="media-reveal"><img src="/off-experience/assets/photos/entry-768.webp" srcset="/off-experience/assets/photos/entry-400.webp 400w, /off-experience/assets/photos/entry-768.webp 768w" sizes="(max-width: 700px) 100vw, 45vw" width="1290" height="1669" loading="lazy" decoding="async" alt="Вход в дом на Хвойной"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" data-motion-section="footer">
+    <div class="shell">
+      <div class="footer-scene">
+        <div class="media footer-photo photo-bevel" data-media data-parallax data-asset="facade"><div class="media-reveal"><img src="/off-experience/assets/photos/hero-desktop-900.webp" width="900" height="614" loading="lazy" decoding="async" alt=""></div></div>
+        <div class="footer-message"><span class="brand-mark" aria-hidden="true"></span><p class="display" data-heading><span>Собери</span><span class="accent">своих</span></p></div>
+        <a class="back-to-top icon-button" href="#top" aria-label="К началу страницы"><svg class="icon"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="footer-bar">
+        <span>Дом на Хвойной · Екатеринбург</span>
+        <div><a href="#about">О доме</a><a href="#gallery">Галерея</a><a href="#booking" data-book>Выбрать даты</a></div>
+        <a class="studio-link" href="/?view=admin">Visual Studio <svg class="icon"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog class="mobile-menu" id="mobile-menu" aria-label="Меню сайта">
+    <div class="mobile-menu-inner" data-menu-panel>
+      <div class="menu-top">
+        <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Собери<br>своих</span></a>
+        <button class="icon-button" type="button" data-menu-close aria-label="Закрыть меню"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
+      <nav aria-label="Навигация в меню">
+        <a href="#about">О доме <svg class="icon"><use href="#arrow"/></svg></a>
+        <a href="#amenities">Удобства <svg class="icon"><use href="#arrow"/></svg></a>
+        <a href="#gallery">Галерея <svg class="icon"><use href="#arrow"/></svg></a>
+      </nav>
+      <a class="cta" href="#booking" data-book><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></a>
+      <div class="media menu-photo" data-asset="entry"><div class="media-reveal"><img src="/off-experience/assets/photos/entry-400.webp" width="1290" height="1669" loading="lazy" alt=""></div></div>
+    </div>
+  </dialog>
+
+  <dialog class="gallery-dialog" id="gallery-dialog" aria-label="Полноэкранная галерея">
+    <div class="gallery-dialog-inner">
+      <div class="lightbox-header"><span data-lightbox-count></span><button class="icon-button" type="button" data-lightbox-close aria-label="Закрыть галерею"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <figure class="lightbox-image" data-lightbox-layers></figure>
+      <div class="lightbox-bar">
+        <button class="icon-button previous" type="button" data-lightbox-prev aria-label="Предыдущая фотография"><svg class="icon"><use href="#arrow"/></svg></button>
+        <span data-lightbox-caption aria-live="polite"></span>
+        <button class="icon-button" type="button" data-lightbox-next aria-label="Следующая фотография"><svg class="icon"><use href="#arrow"/></svg></button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="booking-dialog" id="booking-dialog" aria-labelledby="calendar-title">
+    <div class="booking-dialog-inner" data-book-panel>
+      <div class="calendar-top">
+        <div><p class="eyebrow">Бронирование дома</p><h2 class="display" id="calendar-title">Выбрать даты</h2></div>
+        <button class="icon-button" type="button" data-book-close aria-label="Закрыть бронирование"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
+      <div data-book-dates>
+      <div class="calendar-navigation">
+        <button class="icon-button previous" type="button" data-month-prev aria-label="Предыдущий месяц"><svg class="icon"><use href="#arrow"/></svg></button>
+        <p data-month aria-live="polite"></p>
+        <button class="icon-button" type="button" data-month-next aria-label="Следующий месяц"><svg class="icon"><use href="#arrow"/></svg></button>
+      </div>
+      <div class="calendar-week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+      <div class="calendar-grid" data-calendar aria-label="Даты"></div>
+      <p class="calendar-status" data-calendar-status role="status">Выберите день заезда.</p>
+      <div class="calendar-summary">
+        <label>Гости <select data-guests aria-label="Количество гостей"></select></label>
+        <div class="calendar-price"><span>Предварительная стоимость</span><strong data-price>—</strong></div>
+      </div>
+      <button class="cta calendar-confirm" type="button" data-book-confirm disabled><span>Продолжить бронирование</span><svg class="icon"><use href="#arrow"/></svg></button>
+      </div>
+      <button type="button" data-booking-back hidden>← Изменить даты</button>
+      <div class="booking-bridge-frame" data-booking-frame></div>
+      <p class="booking-bridge-fallback" data-booking-fallback hidden><a href="/?view=classic#booking">Открыть форму бронирования</a></p>
+    </div>
+  </dialog>
+  <script defer src="/seo-analytics.js"></script>
+</body>
+</html>
