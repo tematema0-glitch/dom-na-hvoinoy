@@ -1,4 +1,4 @@
-import { sectionProfile } from './config.js';
+import { imageReady, sectionProfile } from './config.js';
 
 const ease = 'cubic-bezier(.19,.76,.26,1)';
 const settle = 'cubic-bezier(.23,1,.32,1)';
@@ -73,7 +73,7 @@ export function previewEffect(image, group, id, direction = 'left', amount = .85
   const frames = group === 'photo' ? photoFrames(id, direction, amount)
     : group === 'heading' ? titleFrames(id, direction, amount) : transitionFrames(id, direction, amount);
   if (!frames.length || !image.animate) return;
-  image.getAnimations().forEach(animation => animation.cancel());
+  (image.getAnimations?.() || []).forEach(animation => animation.cancel());
   return image.animate(frames, { duration: 760, easing: ease });
 }
 
@@ -98,6 +98,21 @@ function headingParts(heading, kind) {
   });
 }
 
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const photoDuration = duration => clamp(duration * 1.35, 1000, 1400);
+
+export function activationRange(top, size, viewport, documentEnd) {
+  const entered = clamp(size * .18, 14, viewport * .13);
+  const distance = clamp(size * .55 + viewport * .19, viewport * .24, viewport * .54);
+  const end = Math.min(documentEnd, top - viewport + entered + distance);
+  return { start: end - distance, distance };
+}
+
+export function approachProgress(current, target, elapsed, duration) {
+  if (Math.abs(current - target) < .002) return target;
+  return current + (target - current) * -Math.expm1(-elapsed / (duration / 5));
+}
+
 export class MotionEngine {
   constructor(settings) {
     this.root = document.documentElement;
@@ -106,30 +121,37 @@ export class MotionEngine {
     this.pointer = matchMedia('(pointer: fine) and (hover: hover)');
     this.sections = Array.from(document.querySelectorAll('[data-motion-section]'));
     this.media = Array.from(document.querySelectorAll('[data-media]'));
-    this.parallax = new Set();
+    this.parallax = Array.from(document.querySelectorAll('[data-parallax], .hero'), node => ({
+      node, hero: node.classList.contains('hero'), value: 0, height: 0, top: 0,
+    }));
+    this.tracks = [];
     this.active = new Set();
-    this.seen = new WeakSet();
-    this.currentlyVisible = new Set();
     this.raf = 0;
+    this.lastFrame = 0;
+    this.needsMeasure = true;
     this.refresh = () => {
       this.update(this.settings);
       document.dispatchEvent(new Event('motion:policy'));
     };
-    for (const query of [this.reduced, this.mobile, this.pointer]) query.addEventListener('change', this.refresh);
+    for (const query of [this.reduced, this.mobile, this.pointer]) {
+      if (query.addEventListener) query.addEventListener('change', this.refresh);
+      else query.addListener?.(this.refresh);
+    }
 
-    this.observer = new IntersectionObserver(entries => this.onIntersect(entries), { rootMargin: '0px 0px -8% 0px', threshold: 0 });
-    this.parallaxObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) this.parallax.add(entry.target);
-        else this.parallax.delete(entry.target);
-      }
-      this.scheduleScroll();
-    }, { rootMargin: '10% 0px' });
-    for (const node of [...this.sections, ...this.media]) this.observer.observe(node);
-    for (const node of document.querySelectorAll('[data-parallax], .hero')) this.parallaxObserver.observe(node);
+    const wake = () => this.scheduleScroll();
+    const measure = () => { this.needsMeasure = true; wake(); };
+    addEventListener('scroll', wake, { passive: true });
+    addEventListener('resize', measure, { passive: true });
+    addEventListener('orientationchange', measure, { passive: true });
+    addEventListener('pageshow', measure);
+    window.visualViewport?.addEventListener('resize', measure, { passive: true });
+    window.visualViewport?.addEventListener('scroll', wake, { passive: true });
+    document.addEventListener('load', measure, true);
+    document.fonts?.ready.then(measure);
+    document.addEventListener('visibilitychange', () => { this.lastFrame = 0; wake(); });
+    document.addEventListener('view:overlay', wake);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(document.body);
 
-    addEventListener('scroll', () => this.scheduleScroll(), { passive: true });
-    addEventListener('resize', () => this.scheduleScroll(), { passive: true });
     for (const node of document.querySelectorAll('[data-pointer], .hero')) {
       let frame = 0;
       node.addEventListener('pointermove', event => {
@@ -166,7 +188,7 @@ export class MotionEngine {
     const { global, hero } = settings;
     const device = this.mobile.matches ? global.mobile : global.desktop;
     this.strength = global.enabled && !this.reduced.matches ? global.intensity * device / 10000 : 0;
-    this.enabled = this.strength > 0;
+    this.enabled = this.strength > 0 && typeof Element.prototype.animate === 'function';
     this.transitions = this.enabled && global.transitions;
     this.interactive = this.enabled && global.cursor && this.pointer.matches;
     this.root.style.setProperty('--accent', global.accent);
@@ -192,8 +214,13 @@ export class MotionEngine {
     if (!this.enabled || replay) for (const animation of [...this.active]) animation.cancel();
     for (const node of this.media) this.styleMedia(node);
     for (const node of document.querySelectorAll('[data-hero-frame]')) this.styleHero(node);
+    this.buildTracks();
+    this.needsMeasure = true;
     this.scheduleScroll();
-    if (replay) this.replayVisible();
+    if (replay) {
+      const hero = document.querySelector('.hero');
+      if (hero && hero.getBoundingClientRect().bottom > 0) this.showHero(hero, Array.from(hero.querySelectorAll('[data-hero-frame]')).at(-1));
+    }
   }
 
   styleMedia(node) {
@@ -221,54 +248,52 @@ export class MotionEngine {
     node.style.clipPath = mediaMasks[profile.mask] || '';
   }
 
-  play(node, frames, profile, { duration = 1, delay = 0, easing = ease } = {}) {
+  play(node, frames, profile, { duration = 1, delay = 0, easing = ease, decorative = false } = {}) {
     if (!node?.animate || !this.enabled || !frames.length) return null;
-    const speed = this.settings.global.speed / 100;
-    const time = Math.max(90, Math.min(2000, profile.duration * duration / speed));
-    const offset = (profile.delay + delay) / speed;
-    const animation = node.animate(frames, { duration: time, delay: offset, easing, fill: 'backwards' });
-    this.active.add(animation);
-    animation.finished.then(() => this.active.delete(animation), () => this.active.delete(animation));
-    return animation;
+    const speed = decorative ? this.settings.global.speed / 100 : 1;
+    const time = Math.max(90, Math.min(1900, profile.duration * duration * (decorative ? 1.35 : 1) / speed));
+    const offset = ((profile.delay || 0) + delay) / speed;
+    try {
+      const animation = node.animate(frames, { duration: time, delay: offset, easing, fill: 'backwards' });
+      this.active.add(animation);
+      Promise.resolve(animation.finished).then(() => this.active.delete(animation), () => this.active.delete(animation));
+      return animation;
+    } catch {
+      return null;
+    }
   }
 
   async finished(animation) {
-    if (animation) await animation.finished.catch(() => {});
+    if (animation) await animation.finished?.catch(() => {});
   }
 
-  slash(node, profile) {
-    this.play(node, [{ opacity: 0, clipPath: 'inset(0% 0% 100% 0%)', transform: 'scaleY(.38)' }, { opacity: 1, clipPath: noMask, transform: 'none' }], profile, { duration: .6 });
+  flashFrames(profile, multiplier) {
+    const [from, to] = profile.direction === 'right' ? [102, -26] : [-15, 110];
+    return [
+      { transform: 'translateX(' + from + '%)', opacity: 0 },
+      { transform: 'translateX(' + (from + to) * .5 + '%)', opacity: .6 * this.strength * multiplier, offset: .44 },
+      { transform: 'translateX(' + to + '%)', opacity: 0 },
+    ];
   }
 
-  photo(node, profile, mode) {
-    const target = node.querySelector('.media-reveal') || node;
-    const choice = mode || profile.photo;
-    if (!profile.photoOn || choice === 'none') return;
-    this.play(target, photoFrames(choice, profile.direction, this.strength), profile);
-    if (choice === 'layered') this.flash(node, profile, .55);
-    const section = node.closest('[data-motion-section]')?.dataset.motionSection;
-    const override = this.settings.photoEffects[section + ':' + node.dataset.asset]?.transition;
-    if (override && section !== 'gallery') this.transition(node, node, profile, override);
+  flashLayer(node) {
+    const layer = document.createElement('span');
+    layer.style.cssText = 'position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--accent);clip-path:polygon(8% 0,13% 0,5% 100%,0 100%);opacity:0';
+    node.append(layer);
+    return layer;
   }
 
   flash(node, profile, multiplier = 1) {
     if (!this.enabled || !profile.accentOn) return;
-    const layer = document.createElement('span');
-    layer.style.cssText = 'position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--accent);clip-path:polygon(8% 0,13% 0,5% 100%,0 100%);opacity:0';
-    node.append(layer);
-    const shift = profile.direction === 'right' ? [102, -26] : [-15, 110];
-    const animation = this.play(layer, [
-      { transform: 'translateX(' + shift[0] + '%)', opacity: 0 },
-      { transform: 'translateX(' + (shift[0] + shift[1]) * .5 + '%)', opacity: .6 * this.strength * multiplier, offset: .44 },
-      { transform: 'translateX(' + shift[1] + '%)', opacity: 0 },
-    ], profile, { duration: .72 });
+    const layer = this.flashLayer(node);
+    const animation = this.play(layer, this.flashFrames(profile, multiplier), profile, { duration: .72, decorative: true });
     this.finished(animation).then(() => layer.remove());
   }
 
   transition(node, container, profile, mode, direction = profile.direction) {
     if (!this.transitions || !profile.transitionOn || mode === 'none') return null;
     if (mode === 'lime') this.flash(container, { ...profile, direction });
-    return this.play(node, transitionFrames(mode, direction, this.strength), profile, { duration: .84 });
+    return this.play(node, transitionFrames(mode, direction, this.strength), profile, { duration: 1.08, decorative: true });
   }
 
   showHero(section, frame, { intro = true } = {}) {
@@ -278,14 +303,14 @@ export class MotionEngine {
     if (frame && profile.photoOn && profile.photo !== 'none') {
       const picture = frame.querySelector('picture');
       const image = picture?.querySelector('img');
-      image?.decode().then(() => {
-        if (!frame.isConnected || !this.enabled) return;
+      if (image) imageReady(image).then(() => {
+        if (!frame.isConnected || !this.enabled || !image.naturalWidth) return;
         // A dim view stays behind the aperture while the photo moves.
         const plate = document.createElement('span');
         plate.className = 'hero-photo-plate';
         plate.style.backgroundImage = 'url(' + JSON.stringify(image.currentSrc || image.src) + ')';
         frame.prepend(plate);
-        const animation = this.play(picture, photoFrames(profile.photo, profile.direction, this.strength * .84), profile);
+        const animation = this.play(picture, photoFrames(profile.photo, profile.direction, this.strength * .84), profile, { decorative: true });
         if (profile.photo === 'layered') this.flash(frame, profile, .6);
         this.finished(animation).then(() => plate.remove());
       }).catch(() => {});
@@ -293,108 +318,190 @@ export class MotionEngine {
     if (!intro) return;
     if (profile.headingOn) {
       section.querySelectorAll('[data-hero-line]').forEach((line, index) => {
-        this.play(line, titleFrames(profile.heading, profile.direction, this.strength), profile, { delay: 130 + index * 108, duration: .82 });
+        this.play(line, titleFrames(profile.heading, profile.direction, this.strength), profile, { delay: 130 + index * 108, duration: .82, decorative: true });
       });
       if (profile.accentOn && profile.heading !== 'none') {
         const word = section.querySelector('.accent.line');
-        this.play(word, [{ clipPath: diagonal('left', this.strength), filter: 'brightness(1.9)' }, { clipPath: 'polygon(-4% -11%,107% -11%,107% 116%,-4% 116%)', filter: 'brightness(1)' }], profile, { delay: 213, duration: .95 });
+        this.play(word, [{ clipPath: diagonal('left', this.strength), filter: 'brightness(1.9)' }, { clipPath: 'polygon(-4% -11%,107% -11%,107% 116%,-4% 116%)', filter: 'brightness(1)' }], profile, { delay: 213, duration: .95, decorative: true });
       }
     }
     if (profile.copyOn) {
       section.querySelectorAll('[data-intro]').forEach((node, index) => {
-        this.play(node, [{ opacity: .15, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], profile, { delay: 80 + index * 140, duration: .66 });
+        this.play(node, [{ opacity: .15, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], profile, { delay: 80 + index * 140, duration: .66, decorative: true });
       });
-      this.play(document.querySelector('[data-navigation]'), [{ opacity: .1, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], profile, { duration: .62 });
+      this.play(document.querySelector('[data-navigation]'), [{ opacity: .1, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], profile, { duration: .62, decorative: true });
     }
   }
 
-  reveal(node) {
-    const profile = this.profile(node);
-    if (node.hasAttribute('data-media')) {
-      const image = node.querySelector('img');
-      if (image && !image.complete) {
-        image.addEventListener('load', () => {
-          if (this.currentlyVisible.has(node) && this.settings.global.scroll) this.photo(node, this.profile(node));
-        }, { once: true });
-      } else if (!image || image.naturalWidth) this.photo(node, profile);
-      return;
+  buildTracks() {
+    for (const track of this.tracks) {
+      track.animation?.cancel();
+      track.layer?.remove();
     }
-    if (node.dataset.motionSection === 'hero') {
-      if (profile.repeat) this.showHero(node, Array.from(node.querySelectorAll('[data-hero-frame]')).at(-1));
-      return;
+    this.tracks.length = 0;
+    if (!this.enabled || !this.settings.global.scroll) return;
+    const register = (node, anchor, frames, duration, { delay = 0, layer = null, image = null } = {}) => {
+      if (!frames.length) return;
+      this.tracks.push({
+        node, anchor, frames, duration, delay, image, layer, animation: null, current: null,
+        range: null, top: 0, height: 0, target: 0,
+      });
+    };
+    const amount = this.strength;
+    for (const media of this.media) {
+      const profile = this.profile(media);
+      const choice = media.dataset.media || profile.photo;
+      if (!profile.photoOn || choice === 'none') continue;
+      const duration = photoDuration(profile.duration);
+      const image = media.querySelector('img');
+      const trackNode = media.querySelector('.media-reveal') || media;
+      register(trackNode, media, photoFrames(choice, profile.direction, amount), duration, { image });
+      if (choice === 'layered' && profile.accentOn) {
+        const layer = this.flashLayer(media);
+        register(layer, media, this.flashFrames(profile, .55), duration, { image, layer });
+      }
     }
-    const copyArea = node.querySelector('.welcome-copy, .chapter-copy, .wide-heading, .fireside-copy, .booking-copy, .footer-message');
-    if (copyArea && profile.transitionOn && this.transitions && profile.transition !== 'none') {
-      const mode = profile.transition;
-      const frames = mode === 'lime'
-        ? [{ opacity: .64, transform: translation(profile.direction, 24 * this.strength) }, { opacity: 1, transform: 'none' }]
-        : transitionFrames(mode, profile.direction, this.strength);
-      this.play(copyArea, frames, profile, { duration: .65 });
-    }
-    if (profile.headingOn && profile.heading !== 'none') {
-      for (const heading of node.querySelectorAll('[data-heading]')) {
-        headingParts(heading, profile.heading).forEach((part, index) => {
-          this.play(part, titleFrames(profile.heading, profile.direction, this.strength), profile, { delay: index * 80, duration: .82 });
+    for (const section of this.sections) {
+      if (section.dataset.motionSection === 'hero') continue;
+      const profile = this.profile(section);
+      const copyArea = section.querySelector('.welcome-copy, .chapter-copy, .wide-heading, .fireside-copy, .booking-copy, .footer-message');
+      if (copyArea && this.transitions && profile.transitionOn && profile.transition !== 'none') {
+        const frames = profile.transition === 'lime'
+          ? [{ opacity: .64, transform: translation(profile.direction, 24 * amount) }, { opacity: 1, transform: 'none' }]
+          : transitionFrames(profile.transition, profile.direction, amount);
+        register(copyArea, copyArea, frames, photoDuration(profile.duration));
+      }
+      if (profile.headingOn && profile.heading !== 'none') {
+        for (const heading of section.querySelectorAll('[data-heading]')) {
+          headingParts(heading, profile.heading).forEach((part, index) => {
+            register(part, part, titleFrames(profile.heading, profile.direction, amount),
+              clamp(profile.duration * 1.2, 850, 1200), { delay: Math.min(index, 4) * 120 });
+          });
+        }
+      }
+      if (profile.copyOn) {
+        for (const copy of section.querySelectorAll('[data-copy]')) {
+          register(copy, copy, [
+            { clipPath: 'inset(0% ' + 80 * amount + '% 0% 0%)', opacity: .55 },
+            { clipPath: noMask, opacity: 1 },
+          ], 930, { delay: 120 });
+        }
+        section.querySelectorAll('[data-stagger]').forEach((part, index) => {
+          register(part, part, [{ opacity: .15, transform: 'translateY(' + 28 * amount + 'px)' }, { opacity: 1, transform: 'none' }],
+            930, { delay: (index % 3) * 110 });
         });
       }
-    }
-    if (profile.copyOn) {
-      for (const copy of node.querySelectorAll('[data-copy]')) {
-        this.play(copy, [{ clipPath: 'inset(0% ' + 80 * this.strength + '% 0% 0%)', opacity: .55 }, { clipPath: noMask, opacity: 1 }], profile, { delay: 115, duration: .78 });
+      if (profile.accentOn) {
+        for (const slash of section.querySelectorAll('[data-slash]')) {
+          const angled = slash.classList.contains('slash');
+          const hidden = angled ? 'polygon(62% 0,100% 0,100% 0,62% 0)' : 'inset(0% 0% 100% 0%)';
+          const visible = angled ? getComputedStyle(slash).clipPath : noMask;
+          register(slash, slash, [
+            { opacity: 0, clipPath: hidden, transform: 'scaleY(.38)' },
+            { opacity: 1, clipPath: visible, transform: 'none' },
+          ], 950);
+        }
+        for (const edge of section.querySelectorAll('[data-boundary]')) {
+          register(edge, edge, [{ transform: 'scaleY(.12) scaleX(.84)' }, { transform: 'none' }], 1200);
+        }
       }
-      node.querySelectorAll('[data-stagger]').forEach((part, index) => {
-        this.play(part, [{ opacity: .15, transform: 'translateY(' + 28 * this.strength + 'px)' }, { opacity: 1, transform: 'none' }], profile, { delay: index * 75, duration: .66 });
-      });
-    }
-    if (profile.accentOn) {
-      for (const slash of node.querySelectorAll('[data-slash]')) this.slash(slash, profile);
-      for (const edge of node.querySelectorAll('[data-boundary]')) this.play(edge, [{ transform: 'scaleY(.12) scaleX(.84)' }, { transform: 'none' }], profile, { duration: 1.02 });
     }
   }
 
-  onIntersect(entries) {
-    for (const { target, isIntersecting } of entries) {
-      if (!isIntersecting) {
-        this.currentlyVisible.delete(target);
-        continue;
-      }
-      this.currentlyVisible.add(target);
-      if (!this.enabled || !this.settings.global.scroll) continue;
-      if (this.seen.has(target) && !this.profile(target).repeat) continue;
-      // Hero has its own startup timeline, independent of observer scheduling.
-      if (target.dataset.motionSection !== 'hero' || this.seen.has(target)) this.reveal(target);
-      this.seen.add(target);
+  measure(scroll, height) {
+    // Neutralize transforms in the same frame as measuring so the projected range never follows its animated element.
+    for (const track of this.tracks) if (track.animation) track.animation.currentTime = track.duration;
+    const end = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    for (const track of this.tracks) {
+      const bounds = track.anchor.getBoundingClientRect();
+      track.top = bounds.top + scroll;
+      track.height = bounds.height;
+      track.range = activationRange(track.top, bounds.height, height, end);
     }
+    for (const item of this.parallax) {
+      const bounds = item.node.getBoundingClientRect();
+      item.top = bounds.top + scroll;
+      item.height = bounds.height;
+      item.asset = null;
+    }
+    for (const track of this.tracks) if (track.animation) track.animation.currentTime = track.current * track.duration;
+    this.needsMeasure = false;
   }
 
-  replayVisible() {
-    if (!this.enabled) return;
-    const hero = document.querySelector('.hero');
-    if (hero && hero.getBoundingClientRect().bottom > 0) this.showHero(hero, Array.from(hero.querySelectorAll('[data-hero-frame]')).at(-1));
-    if (this.settings.global.scroll) for (const node of this.currentlyVisible) {
-      if (node !== hero) this.reveal(node);
+  advance(track, scroll, height, elapsed) {
+    const margin = height * .7;
+    const top = track.top - scroll;
+    const near = top < height + margin && top + track.height > -margin;
+    const { start, distance } = track.range;
+    const stagger = Math.min(.34, track.delay / track.duration);
+    let target = clamp(((scroll - start) / distance - stagger) / (1 - stagger), 0, 1);
+    if (scroll < start) target = 0;
+    if (!this.settings.global.reverse) {
+      target = Math.max(track.target, target);
     }
+    track.target = target;
+    if (!near) {
+      if (track.animation) {
+        track.animation.cancel();
+        track.animation = null;
+      }
+      track.current = null;
+      return false;
+    }
+    if (track.image && !track.image.naturalWidth) return false;
+    if (!track.animation) {
+      try {
+        track.animation = track.node.animate(track.frames, { duration: track.duration, easing: ease, fill: 'both' });
+        track.animation.pause();
+        Promise.resolve(track.animation.finished).catch(() => {});
+      } catch {
+        track.animation = null;
+        return false;
+      }
+      track.current = target;
+    }
+    // After a large jump, a visible element must settle before it can leave a hole in the viewport.
+    const duration = top < height * .35 && target > track.current + .5 ? track.duration * .35 : track.duration;
+    const next = approachProgress(track.current, target, elapsed, duration * 100 / this.settings.global.speed);
+    track.current = next;
+    track.animation.currentTime = next * track.duration;
+    return next !== target;
   }
 
   scheduleScroll() {
-    if (this.raf) return;
-    this.raf = requestAnimationFrame(() => {
+    if (this.raf || document.hidden || this.root.classList.contains('overlay-open')) return;
+    this.raf = requestAnimationFrame(now => {
       this.raf = 0;
+      if (document.hidden || this.root.classList.contains('overlay-open')) return;
+      const viewport = window.visualViewport;
+      const layoutScroll = window.scrollY;
+      const scroll = layoutScroll + (viewport?.offsetTop || 0);
+      const height = viewport?.height || innerHeight;
       const { global } = this.settings;
-      const active = this.enabled && global.scroll && global.parallax;
-      const height = innerHeight;
-      const pending = Array.from(this.parallax).map(node => {
-        const hero = node.classList.contains('hero');
-        const current = hero ? Array.from(node.querySelectorAll('[data-hero-frame]')).at(-1) || node.querySelector('[data-hero-frame]') : node;
-        const profile = this.profile(node, current?.dataset.asset);
-        const rect = node.getBoundingClientRect();
-        const fraction = hero ? Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)))
-          : Math.max(-1, Math.min(1, (height * .5 - rect.top - rect.height * .5) / (height * .65)));
-        const amplitude = Math.min(hero ? 46 : 53, rect.height * .115);
-        const shift = active && profile.parallaxOn ? fraction * amplitude * this.strength * profile.parallax / 100 : 0;
-        return [node, hero ? '--hero-scroll' : '--photo-shift', shift.toFixed(2) + 'px'];
-      });
-      for (const [node, name, value] of pending) node.style.setProperty(name, value);
+      if (this.needsMeasure) this.measure(layoutScroll, height);
+      const elapsed = this.lastFrame ? clamp(now - this.lastFrame, 1, 34) : 16;
+      this.lastFrame = now;
+      let moving = false;
+      for (const track of this.tracks) if (this.advance(track, scroll, height, elapsed)) moving = true;
+      for (const item of this.parallax) {
+        const top = item.top - scroll;
+        const asset = item.hero ? item.node.querySelector('[data-hero-frame] + .hero-shade')?.previousElementSibling?.dataset.asset : item.node.dataset.asset;
+        if (item.asset !== asset || !item.profile) {
+          item.asset = asset;
+          item.profile = this.profile(item.node, asset);
+        }
+        const active = this.enabled && global.scroll && global.parallax && item.profile.parallaxOn;
+        const fraction = item.hero ? clamp(-top / Math.max(1, item.height), 0, 1)
+          : clamp((height * .5 - top - item.height * .5) / (height * .65), -1, 1);
+        const amplitude = Math.min(item.hero ? 46 : 53, item.height * .115);
+        const shift = active ? Math.round(fraction * amplitude * this.strength * item.profile.parallax) / 100 : 0;
+        if (shift !== item.value && (top < height * 1.2 && top + item.height > -height * .2 || !active)) {
+          item.value = shift;
+          item.node.style.setProperty(item.hero ? '--hero-scroll' : '--photo-shift', shift + 'px');
+        }
+      }
+      if (moving) this.scheduleScroll();
+      else this.lastFrame = 0;
     });
   }
 
@@ -405,12 +512,12 @@ export class MotionEngine {
       ? [{ clipPath: 'polygon(0 0,100% 0,100% 4%,0 27%)' }, { clipPath: full }]
       : [{ opacity: .25, transform: 'translateY(25px) scale(.975)' }, { opacity: 1, transform: 'none' }];
     const frames = entering ? mask : variant === 'menu' ? [...mask].reverse() : [{ opacity: 1 }, { opacity: 0 }];
-    return this.play(node, frames, profile, { duration: entering ? .63 : .32, easing: settle });
+    return this.play(node, frames, profile, { duration: (entering ? 350 : 210) / profile.duration, easing: settle });
   }
 
   calendar(node, direction) {
     const profile = this.profile('booking');
     if (!this.transitions || !profile.transitionOn || profile.transition === 'none') return;
-    this.play(node, transitionFrames(profile.transition, direction, this.strength), profile, { duration: .48 });
+    this.play(node, transitionFrames(profile.transition, direction, this.strength), profile, { duration: 270 / profile.duration });
   }
 }

@@ -33,3 +33,15 @@
   border-color: #e7e5d247;
   border-style: dashed;
 }
+.booking-bridge-fallback button { border: 1px solid #ffffff5a; min-height: 42px; background: transparent; padding-inline: 10px; margin-right: 5px; }
+.booking-bridge-fallback p { margin-block: 5px; }
+.calendar-grid[aria-busy="true"] { opacity: .68; }
+.booking-dialog[data-booking-keyboard] {
+  top: calc(var(--booking-viewport-top) + max(13px, env(safe-area-inset-top)));
+  bottom: auto;
+  margin-block: 0;
+  max-height: calc(var(--booking-viewport-height) - 26px);
+}
+[data-booking-keyboard] .booking-bridge-frame[data-visible] {
+  height: clamp(125px, calc(var(--booking-viewport-height) - 150px), 590px);
+}

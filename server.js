@@ -1,6 +1,6 @@
 import express from 'express';
 import { handlePricingAction } from './pricing-updates.js';
-import { newTheme, preserveClassicView, readTheme, registerAppearanceRoutes, renderBookingView, renderNewTheme } from './site-appearance.js';
+import { newTheme, preserveClassicView, readMotion, readTheme, registerAppearanceRoutes, renderBookingView, renderNewTheme } from './site-appearance.js';
 import { DEFAULT_SNOWFALL_SETTINGS, normalizeSnowfallSettings } from './public/snowfall-config.js';
 import { saveBirthdayRecord, deleteBirthdayRecord } from './birthday-clients.js';
 import { applyAvailabilityChange } from './calendar-availability.js';
@@ -547,19 +547,26 @@ app.use((error,req,res,next)=>{
 app.get('/',async(req,res,next)=>{try{
  let html=await readFile(path.join(__dirname,'public','index.html'),'utf8');
  const companionView=req.query.view==='booking';
+ const offPreview=req.query.view==='off-experience';
  res.setHeader('Cache-Control','no-store');
  if(!preserveClassicView(req)){
-  const theme=await readTheme(pool).catch(error=>{
+  const theme=offPreview?newTheme:await readTheme(pool).catch(error=>{
    console.error('Site appearance unavailable, serving classic',error.code||error.name);
   });
   if(theme===newTheme){
-   try{return res.type('html').send(await renderNewTheme(html));}
+   try{
+    const motion=await readMotion(pool).catch(error=>{
+     console.error('Motion preferences unavailable, using defaults',error.code||error.name);
+    });
+    if(offPreview)res.setHeader('X-Robots-Tag','noindex, nofollow');
+    return res.type('html').send(await renderNewTheme(html,{requestUrl:req.originalUrl,motion,preview:offPreview}));
+   }
    catch(error){console.error('New appearance unavailable, serving classic',error.code||error.name);}
   }
  }
  if(companionView){
   res.setHeader('X-Robots-Tag','noindex, nofollow');
-  try{return res.type('html').send(renderBookingView(html));}
+  try{return res.type('html').send(renderBookingView(html,req.originalUrl));}
   catch(error){console.error('Embedded booking form unavailable',error.code||error.name);}
  }else if(req.query.view==='classic'){
   res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -582,7 +589,9 @@ app.use('/_next/static',express.static(path.join(publicDir,'_next','static'),{
 app.use(express.static(publicDir,{
  extensions:['html'],
  setHeaders(res,filePath){
-  if(/\.(?:avif|gif|ico|jpe?g|png|svg|webp)$/i.test(filePath)){
+  if(filePath.includes(path.sep+'off-experience'+path.sep) && /\.(?:js|css)$/i.test(filePath)){
+   res.setHeader('Cache-Control','public, no-cache');
+  }else if(/\.(?:avif|gif|ico|jpe?g|png|svg|webp)$/i.test(filePath)){
    res.setHeader('Cache-Control','public, max-age=3600');
   }
  }

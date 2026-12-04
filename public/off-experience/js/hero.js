@@ -1,4 +1,4 @@
-import { createImage, PHOTOS } from './config.js';
+import { createImage, imageReady, PHOTOS } from './config.js';
 import { $, $$ } from './dialog.js';
 
 export function makeHero(engine) {
@@ -86,7 +86,7 @@ export function makeHero(engine) {
     setProgress();
     const image = $('img', next);
     if (next !== frame) {
-      try { await image.decode(); }
+      try { await imageReady(image); }
       catch {
         if (own !== token) return;
         busy = false;
@@ -120,7 +120,7 @@ export function makeHero(engine) {
     if (!playing()) return;
     warmup = setTimeout(() => {
       const next = items[(index + 1) % items.length];
-      if (next) $('img', addFrame(next)).decode().catch(() => {});
+      if (next) imageReady($('img', addFrame(next))).catch(() => {});
     }, 1400);
   }
 
@@ -158,10 +158,18 @@ export function makeHero(engine) {
     userPaused = !userPaused;
     setProgress();
   });
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    setProgress();
-  }, { threshold: .23 }).observe(hero);
+  if (typeof IntersectionObserver === 'function') {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      setProgress();
+    }, { threshold: .23 }).observe(hero);
+  } else {
+    window.addEventListener('scroll', () => {
+      const next = hero.getBoundingClientRect().bottom > innerHeight * .23;
+      if (visible !== next) { visible = next; setProgress(); }
+    }, { passive: true });
+  }
+  window.addEventListener('pageshow', event => { if (event.persisted) setProgress(); });
   document.addEventListener('visibilitychange', () => setProgress());
   document.addEventListener('view:overlay', () => setProgress());
   document.addEventListener('motion:policy', () => setProgress());

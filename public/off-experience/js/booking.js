@@ -1,5 +1,5 @@
 import { dateRangeInclusive } from '/date-price-range.js';
-import { $, dialogController } from './dialog.js';
+import { $, dialogController, focusWithoutScroll } from './dialog.js';
 import { embedBooking } from './booking-embed.js';
 
 const dayMs = 86400000;
@@ -22,13 +22,8 @@ export function makeBooking(engine) {
   const guests = $('[data-guests]', panel);
   const proceed = $('[data-book-confirm]', panel);
   const fallback = $('[data-booking-fallback]', panel);
-  const ref = new URLSearchParams(location.search).get('ref');
-  if (ref) {
-    const link = $('a', fallback);
-    const url = new URL(link.href);
-    url.searchParams.set('ref', ref);
-    link.href = url.href;
-  }
+  const errorMessage = $('[data-booking-error]', fallback);
+  const frameHolder = $('[data-booking-frame]', panel);
   const prev = $('[data-month-prev]', panel);
   const next = $('[data-month-next]', panel);
   const localToday = new Intl.DateTimeFormat('en-CA', {
@@ -44,15 +39,36 @@ export function makeBooking(engine) {
   let end = null;
   let quote = null;
   let ranges = [];
+  let availability = 'loading';
   let calendarRequest;
+  let formFailed = false;
 
-  const bridge = embedBooking($('[data-booking-frame]', panel), {
+  const bridge = embedBooking(frameHolder, {
     onQuote: showQuote,
-    onReady() { fallback.hidden = true; },
+    onReady() { formFailed = false; showError(); },
     onBack: showDates,
-    onError() { fallback.hidden = false; },
+    onError() {
+      formFailed = true;
+      showDates();
+      showError();
+    },
   });
-  const dialog = dialogController(element, panel, engine, { section: 'booking', variant: 'calendar' });
+  const dialog = dialogController(element, panel, engine, {
+    section: 'booking', variant: 'calendar',
+    onOpen() { fitViewport(); },
+    onClose() {
+      calendarRequest?.abort();
+      bridge.visible(false);
+      element.removeAttribute('data-booking-keyboard');
+    },
+  });
+
+  function showError() {
+    fallback.hidden = availability !== 'failed' && !formFailed;
+    errorMessage.textContent = availability === 'failed'
+      ? 'Не удалось получить занятость. Доступность дат пока неизвестна.'
+      : 'Форма или расчёт стоимости не загрузились.';
+  }
 
   function nights(from, to) {
     if (!from || !to || from >= to) return [];
@@ -68,6 +84,8 @@ export function makeBooking(engine) {
   }
 
   function describe() {
+    if (availability === 'loading') return 'Проверяем занятость…';
+    if (availability === 'failed') return 'Даты пока недоступны для выбора.';
     if (!start) return 'Выберите день заезда.';
     if (!end) return 'Заезд ' + formatDate.format(fromIso(start)) + '. Выберите выезд.';
     const selected = nights(start, end);
@@ -80,6 +98,7 @@ export function makeBooking(engine) {
 
   function render(focusDate = null) {
     const selected = nights(start, end);
+    grid.setAttribute('aria-busy', String(availability === 'loading'));
     prev.disabled = +month <= +firstMonth;
     next.disabled = +month >= +lastMonth;
     monthLabel.textContent = formatMonth.format(month);
@@ -101,8 +120,8 @@ export function makeBooking(engine) {
       button.className = 'calendar-day';
       button.dataset.date = value;
       button.textContent = day;
-      button.disabled = value < earliest;
-      const busy = occupied(value);
+      button.disabled = availability !== 'ready' || value < earliest;
+      const busy = availability === 'ready' && occupied(value);
       button.toggleAttribute('data-occupied', busy);
       button.setAttribute('aria-label', longDate.format(time) + (busy ? ', ночь занята' : ''));
       button.setAttribute('aria-pressed', String(value === start || value === end));
@@ -116,7 +135,8 @@ export function makeBooking(engine) {
 
   function showQuote(amount) {
     const previous = quote;
-    quote = amount;
+    quote = availability === 'ready' ? amount : null;
+    amount = quote;
     price.textContent = amount || '—';
     proceed.disabled = !quote || !bridge.ready;
     if (amount && amount !== previous) {
@@ -133,6 +153,7 @@ export function makeBooking(engine) {
   }
 
   function choose(date) {
+    if (availability !== 'ready') return;
     if (!start || end || date <= start) {
       start = date;
       end = null;
@@ -157,15 +178,33 @@ export function makeBooking(engine) {
 
   async function refreshAvailability() {
     calendarRequest?.abort();
-    calendarRequest = new AbortController();
+    const request = new AbortController();
+    calendarRequest = request;
+    availability = 'loading';
+    render();
+    showQuote(null);
+    showError();
+    const timer = setTimeout(() => request.abort('timeout'), 10000);
     try {
-      const response = await fetch('/api/availability', { cache: 'no-store', signal: calendarRequest.signal });
+      const response = await fetch('/api/availability', { cache: 'no-store', signal: request.signal });
       if (!response.ok) throw new Error('Не удалось обновить занятость.');
       const data = await response.json();
-      ranges = Array.isArray(data.ranges) ? data.ranges : [];
-      render(document.activeElement?.dataset.date);
-    } catch (error) {
-      if (error.name !== 'AbortError') fallback.hidden = false;
+      const valid = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+      if (!Array.isArray(data.ranges) || !data.ranges.every(range => range && valid(range.arrival) &&
+          valid(range.departure) && range.arrival < range.departure)) throw new Error('Некорректные данные занятости.');
+      if (request !== calendarRequest || request.signal.aborted) return;
+      ranges = data.ranges;
+      availability = 'ready';
+      updateRange();
+    } catch {
+      if (request !== calendarRequest || (request.signal.aborted && request.signal.reason !== 'timeout')) return;
+      availability = 'failed';
+    } finally {
+      clearTimeout(timer);
+      if (request === calendarRequest && element.open) {
+        render(document.activeElement?.dataset.date);
+        showError();
+      }
     }
   }
 
@@ -175,7 +214,10 @@ export function makeBooking(engine) {
     datesPanel.hidden = false;
     back.hidden = true;
     bridge.visible(false);
-    if (restoreFocus) (grid.querySelector('[aria-pressed="true"]') || next).focus({ preventScroll: true });
+    if (restoreFocus) {
+      element.scrollTop = 0;
+      focusWithoutScroll(grid.querySelector('[aria-pressed="true"]') || next);
+    }
     updateRange();
   }
 
@@ -183,8 +225,10 @@ export function makeBooking(engine) {
     if (!quote || !bridge.ready) return;
     datesPanel.hidden = true;
     back.hidden = false;
-    engine.panel($('[data-booking-frame]', panel), 'booking', true, 'calendar');
     bridge.visible(true);
+    element.scrollTop = 0;
+    focusWithoutScroll(back);
+    engine.panel(frameHolder, 'booking', true, 'calendar');
   }
 
   for (let count = 1; count <= 30; count++) {
@@ -211,15 +255,47 @@ export function makeBooking(engine) {
   guests.addEventListener('change', updateRange);
   proceed.addEventListener('click', showForm);
   back.addEventListener('click', showDates);
-  $('[data-book-close]', element).addEventListener('click', dialog.close);
+  $('[data-booking-retry]', fallback).addEventListener('click', () => {
+    if (formFailed) {
+      formFailed = false;
+      bridge.load();
+    }
+    if (availability === 'failed') void refreshAvailability();
+    showError();
+  });
+  $('[data-book-close]', element).addEventListener('click', () => dialog.close());
+  function fitViewport() {
+    const viewport = window.visualViewport;
+    if (!element.open || !viewport) return;
+    const keyboard = viewport.scale <= 1.05 && innerHeight - viewport.height > 115;
+    element.toggleAttribute('data-booking-keyboard', keyboard);
+    if (keyboard) {
+      element.style.setProperty('--booking-viewport-top', viewport.offsetTop + 'px');
+      element.style.setProperty('--booking-viewport-height', viewport.height + 'px');
+    }
+  }
+
+  window.visualViewport?.addEventListener('resize', fitViewport, { passive: true });
+  window.visualViewport?.addEventListener('scroll', fitViewport, { passive: true });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && element.open && !datesPanel.hidden) void refreshAvailability();
+    fitViewport();
+  });
   render();
   return {
-    open() {
-      if (!dialog.open()) return;
-      bridge.load();
-      showDates();
-      void refreshAvailability();
-      $('[data-book-close]', element).focus({ preventScroll: true });
+    open(source) {
+      try {
+        if (!dialog.open(source)) return false;
+        bridge.load();
+        showDates();
+        void refreshAvailability();
+        focusWithoutScroll($('[data-book-close]', element));
+        return true;
+      } catch (error) {
+        console.warn('OFF EXPERIENCE calendar', error);
+        void dialog.close({ immediate: true });
+        return false;
+      }
     },
   };
 }

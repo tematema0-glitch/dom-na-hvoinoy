@@ -66,9 +66,11 @@ const sectionProfiles = {
   footer: { photo: 'layered', heading: 'lines', direction: 'left', duration: 950, parallax: 18 },
 };
 
+export const motionLimits = { intensity: [0, 100], speed: [70, 135] };
+
 export const DEFAULTS = {
   theme: 'off', preset: 'OFF EXPERIENCE',
-  global: { enabled: true, intensity: 86, speed: 100, desktop: 100, mobile: 78, parallax: true, scroll: true, cursor: true, transitions: true, accent: '#DFFF36' },
+  global: { enabled: true, intensity: 86, speed: 100, desktop: 100, mobile: 78, reverse: true, parallax: true, scroll: true, cursor: true, transitions: true, accent: '#DFFF36' },
   hero: { photos: ['facade', 'entry', 'living', 'dining'], duration: 7800, transition: 'lime', dark: 84, desktopX: 50, desktopY: 47, mobileX: 48, mobileY: 32, align: 'left' },
   sections: Object.fromEntries(Object.entries(sectionProfiles).map(([key, values]) => [key, { ...profile, ...values }])),
   photoEffects: {},
@@ -121,6 +123,8 @@ export function normalize(input) {
       speed: bound(global?.speed, original.global.speed, 50, 200),
       desktop: bound(global?.desktop, original.global.desktop, 0, 100),
       mobile: bound(global?.mobile, original.global.mobile, 0, 100),
+      reverse: bool(global.reverse, DEFAULTS.global.reverse),
+      reverse: bool(global?.reverse, original.global.reverse),
       parallax: bool(global?.parallax, original.global.parallax),
       scroll: bool(global?.scroll, original.global.scroll),
       cursor: bool(global?.cursor, original.global.cursor),
@@ -221,4 +225,18 @@ export function createImage(id, size = '65vw', width = 768) {
   image.srcset = [400, 768, 1280].map(w => photoUrl(id, w) + ' ' + w + 'w').join(', ');
   image.src = photoUrl(id, width);
   return image;
+}
+
+export async function imageReady(image) {
+  if (typeof image.decode === 'function') {
+    try { await image.decode(); } catch { /* Some WebViews decode only after insertion. */ }
+    if (image.naturalWidth) return;
+  }
+  if (!image.complete) {
+    await new Promise((resolve, reject) => {
+      image.addEventListener('load', resolve, { once: true });
+      image.addEventListener('error', reject, { once: true });
+    });
+  }
+  if (!image.naturalWidth) throw new Error('Фотография недоступна.');
 }
