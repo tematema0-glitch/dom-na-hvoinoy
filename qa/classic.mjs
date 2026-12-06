@@ -75,9 +75,13 @@ try {
         assert.match(await page.locator('#booking button.primary').textContent(), /лист ожидания/);
         await page.evaluate(() => { window.qaGoals = []; window.ym = (...args) => window.qaGoals.push(args); });
         await page.addScriptTag({ url: '/seo-analytics.js' });
-        await page.locator('.stay-hero [data-booking-cta]').click();
-        await page.locator('header [data-booking-cta]').click();
         const goal = [114076900, 'reachGoal', 'booking_button_click'];
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await page.locator('.stay-hero [data-booking-cta]').click();
+        assert.deepEqual(await page.evaluate(() => window.qaGoals), [goal]);
+        // Each CTA must be reachable from the initial viewport independently of the first CTA's smooth scroll.
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await page.locator('header [data-booking-cta]').click();
         assert.deepEqual(await page.evaluate(() => window.qaGoals), [goal, goal]);
         if (output && (width === 390 || width === 1440)) {
           await page.goto(new URL('/?view=classic', base).href);

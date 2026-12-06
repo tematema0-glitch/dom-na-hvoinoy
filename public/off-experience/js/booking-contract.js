@@ -3,11 +3,20 @@ export const BOOKING_TIMEOUT = 10000;
 export const BOOKING_MAX_NIGHTS = 60;
 export const requestLabel = 'Продолжить бронирование';
 export const waitlistLabel = 'Встать в лист ожидания';
+export const tariffFields = ['weekday', 'friday', 'saturday'];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const priceFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 export const rubles = value => `${priceFormat.format(value)} ₽`;
 export const bookingDate = value => dateFormat.format(new Date(`${value}T00:00:00Z`));
+
+export function configuredTariffs(value) {
+  return Boolean(value && tariffFields.every(key => {
+    const rate = value[key];
+    return (typeof rate === 'number' || (typeof rate === 'string' && rate.trim())) &&
+      Number.isFinite(Number(rate)) && Number(rate) >= 0 && Number(rate) <= 1_000_000;
+  }));
+}
 
 export function envelope(action, data = {}) {
   return { type: `site-booking:${action}`, version: BOOKING_VERSION, ...data };

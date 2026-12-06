@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyPreset, DEFAULTS, normalize, sectionProfile, validateMotionConfig } from '../public/off-experience/js/config.js';
-import { compositionRanges, phaseFor, phaseProgress } from '../public/off-experience/js/motion.js';
+import { compositionRanges, phaseFor, phaseProgress, takeDirection } from '../public/off-experience/js/motion.js';
 
 test('Versioned configurations migrate legacy controls and enforce the motion-only schema', () => {
   const stored = normalize({ intensity: 51, speed: 117, reverse: false, parallax: false });
@@ -50,7 +50,20 @@ test('Reverse reveal is independent of entry and departure, with motion visible 
   const position = (halfway - start) / (end - start);
   const reveal = phaseProgress(position, phaseFor(fireplace, 'photo'), fireplace.controls.easing, true);
   assert.ok(reveal > .3 && reveal < .82);
-  assert.equal(compositionRanges(6550, 520, viewport, 6200, fireplace.controls).forward[1], 6200);
+  assert.equal(compositionRanges(6700, 520, viewport, 6200, fireplace.controls).forward[1], 6200);
+});
+
+test('Reverse delay retimes only the reverse travel when enabled', () => {
+  const legacy = normalize(DEFAULTS);
+  const overridden = validateMotionConfig({
+    schemaVersion: 2,
+    global: { reverseTiming: true, reverseDelay: 180, reverseSmoothing: 20, reverseEasing: 'cinema' },
+  });
+  assert.equal(takeDirection(.5, 600, legacy.global, true), .5);
+  assert.equal(takeDirection(.5, 600, overridden.global, false), .5);
+  assert.ok(takeDirection(.5, 600, overridden.global, true) > .5);
+  assert.equal(takeDirection(0, 600, overridden.global, true), 0);
+  assert.equal(takeDirection(1, 600, overridden.global, true), 1);
 });
 
 test('Artistic presets change the leader, ordering, photograph treatment and transition', () => {

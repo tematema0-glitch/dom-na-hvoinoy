@@ -214,7 +214,7 @@ try {
     }, { capture: true, once: true }));
     await triggers.nth(index).tap();
     const top = await page.evaluate(() => window.qaGalleryClickY);
-    await page.locator('#gallery-dialog[open] .lightbox-image img').waitFor();
+    await page.locator('#gallery-dialog[open] .lightbox-image img:not([aria-hidden])').waitFor();
     await close(page, '[data-lightbox-close]', '#gallery-dialog');
     await page.waitForFunction(top => !history.state?.offGallery && Math.abs(scrollY - top) < 4, top);
     const restored = await page.evaluate(() => scrollY);
@@ -222,7 +222,7 @@ try {
     assert.equal(new URL(page.url()).pathname, '/');
   }
   await page.locator('[data-gallery-main]').tap();
-  const frame = page.locator('#gallery-dialog .lightbox-image img');
+  const frame = page.locator('#gallery-dialog .lightbox-image img:not([aria-hidden])');
   await frame.waitFor();
   await page.waitForFunction(() => !document.querySelector('.flip-image'));
   const count = await page.locator('[data-lightbox-count]').textContent();
@@ -263,6 +263,7 @@ try {
   await page.waitForTimeout(650);
   const reversed = await progress();
   assert.ok(reversed.saturation < revealed.saturation - .08, JSON.stringify({ revealed, reversed }));
+  log(`fireplace at half visibility on reverse: ${reversed.filter}; settled: ${revealed.filter}`);
   await shot(page, 'motion-midway');
   await scrollTo(page, fullyVisible);
   await page.waitForTimeout(650);

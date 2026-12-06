@@ -269,6 +269,9 @@ img { display: block; max-width: 100%; }
 .stay-details dl { margin: 0; display: grid; gap: 6px; }
 .stay-details dl > div { display: flex; flex-wrap: wrap; column-gap: 10px; justify-content: space-between; }
 .stay-details dd { margin: 0; font-weight: 700; }
+.stay-tariffs { margin-top: 15px; padding-top: 12px; border-top: 1px solid #14150b69; }
+.stay-tariffs h3 { margin: 0 0 6px; font-size: .95rem; }
+.stay-tariffs p { margin: 0 0 6px; }
 .site-footer { padding-block: clamp(32px, 6vw, 96px) 0; background: #0d0e0d; }
 .footer-scene { position: relative; isolation: isolate; display: grid; align-items: center; min-height: clamp(225px, 31vw, 505px); border-bottom: 1px solid #eeebda42; }
 .footer-photo { position: absolute; inset: 0 0 17px 35%; z-index: -1; opacity: .65; }

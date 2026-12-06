@@ -68,6 +68,11 @@ test('Motion Studio migrates classic motion settings and keeps draft and publish
   assert.equal((await readMotionPreview(pool, true)).global.intensity, 61);
   assert.equal((await readMotionPreview(pool, false)).global.intensity, 47);
   assert.deepEqual(await readAppearance(pool), { theme: 'classic', motion: null });
+  rows.set('visual:site-theme', 'new');
+  const publicAppearance = await readAppearance(pool);
+  assert.equal(publicAppearance.theme, 'new');
+  assert.equal(publicAppearance.motion.global.intensity, 47);
+  rows.set('visual:site-theme', 'classic');
   const published = await send('PUT', { body: { action: 'publish', revision: 1 } });
   assert.equal(published.data.published.global.intensity, 61);
   assert.equal(published.data.draft, null);

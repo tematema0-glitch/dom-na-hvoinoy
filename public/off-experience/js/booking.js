@@ -1,7 +1,8 @@
 import { dateRangeInclusive } from '/date-price-range.js';
 import { $, dialogController, focusWithoutScroll } from './dialog.js';
 import { embedBooking } from './booking-embed.js';
-import { BOOKING_MAX_NIGHTS, fallbackUrl, requestLabel, rubles, showBreakdown, waitlistLabel } from './booking-contract.js';
+import { BOOKING_MAX_NIGHTS, BOOKING_TIMEOUT, configuredTariffs, fallbackUrl, requestLabel, rubles,
+  showBreakdown, tariffFields, waitlistLabel } from './booking-contract.js';
 
 const dayMs = 86400000;
 const iso = date => date.toISOString().slice(0, 10);
@@ -11,7 +12,45 @@ const longDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full', timeZone:
 const formatMonth = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const plural = new Intl.PluralRules('ru-RU');
 
+function connectStayTariffs() {
+  const details = $('.stay-details');
+  if (!details) return;
+  const list = $('[data-stay-rates]', details);
+  const status = $('[data-stay-rates-status]', details);
+  if (!list || !status) return;
+  let request;
+  async function refresh() {
+    request?.abort();
+    if (!details.open) return;
+    const controller = new AbortController();
+    request = controller;
+    const { signal } = controller;
+    const timeout = setTimeout(() => controller.abort('timeout'), BOOKING_TIMEOUT);
+    list.hidden = true;
+    status.textContent = 'Загружаем актуальные тарифы…';
+    try {
+      const response = await fetch('/api/pricing', { cache: 'no-store', signal });
+      if (!response.ok) throw new Error(`Pricing HTTP ${response.status}`);
+      const rates = await response.json();
+      if (signal.aborted) return;
+      if (!configuredTariffs(rates)) throw new Error('Invalid pricing');
+      for (const key of tariffFields) $(`[data-tariff="${key}"]`, list).textContent = rubles(Number(rates[key]));
+      list.hidden = false;
+      status.textContent = 'На отдельные даты действуют специальные тарифы. Доплаты видны при расчёте.';
+    } catch (error) {
+      if (signal.aborted && signal.reason !== 'timeout') return;
+      console.warn('OFF EXPERIENCE pricing', error);
+      status.textContent = 'Тарифы временно недоступны.';
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  details.addEventListener('toggle', refresh);
+  if (details.open) void refresh();
+}
+
 export function makeBooking(engine) {
+  connectStayTariffs();
   const element = $('#booking-dialog');
   const panel = $('[data-book-panel]', element);
   const datesPanel = $('[data-book-dates]', panel);

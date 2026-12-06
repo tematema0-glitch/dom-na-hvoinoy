@@ -21,7 +21,7 @@
 #owner-motion-studio .studio-panel > legend { padding:0 5px; color:var(--studio-lime); font-size:.9rem; font-weight:650; }
 #owner-motion-studio .studio-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px; }
 #owner-motion-studio .studio-fields label { display:grid; align-content:start; gap:4px; font-size:.78rem; min-width:0; }
-#owner-motion-studio .studio-fields input[type=checkbox] { width:20px; height:20px; margin:4px 0; }
+#owner-motion-studio input[type=checkbox] { width:20px; height:20px; margin:4px 0; }
 #owner-motion-studio .studio-muted { color:var(--studio-muted); font-size:.8rem; }
 #owner-motion-studio .studio-scroll { display:block; min-width:180px; width:100%; margin:0; }
 #owner-motion-studio .studio-frame-shell { overflow:auto; background:#101210; border:1px solid var(--studio-border); border-radius:8px; max-width:100%; }

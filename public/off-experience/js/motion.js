@@ -105,6 +105,12 @@ const opposite = direction => ({ left: 'right', right: 'left', up: 'down', down:
 const cssEasing = { soft: ease, snap: 'cubic-bezier(.15,.83,.3,1)', cinema: 'cubic-bezier(.45,0,.24,1)', linear: 'linear' };
 const ramp = (scroll, [start, end]) => clamp((scroll - start) / Math.max(1, end - start), 0, 1);
 
+export function takeDirection(progress, duration, controls, reverse) {
+  if (!reverse || !controls.reverseTiming) return progress;
+  const delay = Math.min(.44, controls.reverseDelay / duration);
+  return Math.min(1, progress / (1 - delay));
+}
+
 export function compositionRanges(top, size, viewport, documentEnd, controls, bottom = top + size) {
   const span = clamp(size * .86, viewport * .40, viewport * .84);
   const entry = top - viewport;
@@ -603,8 +609,9 @@ export class MotionEngine {
     const settings = profile || group.profile;
     const controls = group.profile.controls;
     const reverse = direction < 0 && controls.reverse;
-    const progress = ramp(scroll, reverse ? track.range.reverse : track.range.forward);
-    let target = phaseProgress(progress, track.forward, controls.easing, reverse);
+    const separateTiming = reverse && controls.reverseTiming;
+    const progress = takeDirection(ramp(scroll, reverse ? track.range.reverse : track.range.forward), settings.duration, controls, reverse);
+    let target = phaseProgress(progress, track.forward, separateTiming ? controls.reverseEasing : controls.easing, reverse);
     if (reverse) target = 1 - (1 - target) * controls.reverseIntensity / 100;
     if (!controls.reverse || (group.seen && !settings.repeat)) {
       const next = phaseProgress(ramp(scroll, track.range.forward), track.forward, controls.easing);
@@ -628,7 +635,8 @@ export class MotionEngine {
       track.animation.finished.catch(() => {});
     }
     const speed = direction < 0 ? controls.reverseSpeed : controls.speed;
-    const delay = controls.smoothing === 0 ? 0 : (30 + settings.duration * controls.smoothing / 100) * 100 / speed;
+    const smoothing = separateTiming ? controls.reverseSmoothing : controls.smoothing;
+    const delay = smoothing === 0 ? 0 : (30 + settings.duration * smoothing / 100) * 100 / speed;
     const visible = top < height * .27 && target > (track.reveal ?? target) + .36;
     const reveal = track.reveal === undefined || !delay ? target : approachProgress(track.reveal, target, elapsed, delay * (visible ? .45 : 1));
     const leaving = track.departure === undefined || !delay ? departure : approachProgress(track.departure, departure, elapsed, delay * .68);
@@ -662,12 +670,13 @@ export class MotionEngine {
         const near = group.top - scroll < height * 1.65 && group.top + group.height - scroll > -height * .65;
         if (near) {
           const reversed = direction < 0 && controls.reverse;
-          const sample = ramp(scroll, reversed ? group.range.reverse : group.range.forward);
+          const sample = takeDirection(ramp(scroll, reversed ? group.range.reverse : group.range.forward), group.profile.duration, controls, reversed);
           group.target = reversed ? 1 - (1 - sample) * controls.reverseIntensity / 100 : sample;
           if (!controls.reverse || (group.seen && !group.profile.repeat)) group.target = Math.max(group.current ?? 0, group.target);
           group.target = followDirection(group, group.target, direction, group.current);
-          const time = (40 + group.profile.duration * controls.smoothing / 100) * 100 / (reversed ? controls.reverseSpeed : controls.speed);
-          group.current = group.current === null || !controls.smoothing ? group.target : approachProgress(group.current, group.target, elapsed, time);
+          const smoothing = reversed && controls.reverseTiming ? controls.reverseSmoothing : controls.smoothing;
+          const time = (40 + group.profile.duration * smoothing / 100) * 100 / (reversed ? controls.reverseSpeed : controls.speed);
+          group.current = group.current === null || !smoothing ? group.target : approachProgress(group.current, group.target, elapsed, time);
           group.exit = smooth(ramp(scroll, group.range.exit));
           if (group.current >= .998 && direction > 0) group.seen = true;
           if (group.current !== group.target) moving = true;

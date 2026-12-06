@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const base = new URL(process.env.OFF_QA_URL || 'http://127.0.0.1:3000');
@@ -59,6 +59,8 @@ try {
 
   if (process.env.OFF_QA_ARTIFACTS) {
     await mkdir(process.env.OFF_QA_ARTIFACTS, { recursive: true });
+    await frame.locator('[data-brand-intro]').waitFor({ state: 'hidden' });
+    await frame.locator('#bedrooms h2').scrollIntoViewIfNeeded();
     await studio.scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo({ top: document.querySelector('#owner-motion-studio').getBoundingClientRect().top + scrollY - 12, behavior: 'instant' }));
     await page.screenshot({path:join(process.env.OFF_QA_ARTIFACTS, `studio-${browserName}.png`)});
@@ -70,6 +72,18 @@ try {
   await studio.getByRole('button', { name: 'Глобальные', exact: true }).click();
   await studio.getByLabel(/Наследуется · Прямая скорость/).click();
   await studio.getByLabel(/Переопределение · Прямая скорость/).click();
+  const exportedFile = page.waitForEvent('download');
+  await studio.getByRole('button', { name: 'Экспорт JSON', exact: true }).click();
+  const exported = JSON.parse(await readFile(await (await exportedFile).path(), 'utf8'));
+  assert.equal(exported.schemaVersion, 2);
+  assert.equal(exported.sections.bedrooms.phases.secondary.start, 45);
+  exported.global.reverseTiming = true;
+  exported.global.reverseDelay = 120;
+  await studio.locator('input[type=file]').setInputFiles({
+    name: 'motion-fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported)),
+  });
+  await studio.getByText('Настройки из файла открыты в редакторе.').waitFor();
+  assert.equal(await studio.getByLabel('Задержка назад, мс', { exact: true }).inputValue(), '120');
   await studio.getByText('История публикаций', { exact: true }).click();
   const expiredContext = await browser.newContext();
   const privateView = await expiredContext.request.get(new URL('/?view=off-experience&studio=1', base).href);

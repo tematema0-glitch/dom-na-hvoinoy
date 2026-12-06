@@ -1,17 +1,9 @@
-import { BOOKING_MAX_NIGHTS, BOOKING_TIMEOUT, BOOKING_VERSION, bookingDate, rubles as money,
+import { BOOKING_MAX_NIGHTS, BOOKING_TIMEOUT, BOOKING_VERSION, bookingDate, configuredTariffs, rubles as money,
   validQuote, validSelection } from './off-experience/js/booking-contract.js';
 
-export { money };
+export { configuredTariffs, money };
 
-const baseFields = ['weekday', 'friday', 'saturday'];
 const emptyTariffs = { weekday: '', friday: '', saturday: '', dates: {} };
-export function configuredTariffs(value) {
-  return Boolean(value && baseFields.every(key => {
-    const rate = value[key];
-    return (typeof rate === 'number' || (typeof rate === 'string' && rate.trim())) &&
-      Number.isFinite(Number(rate)) && Number(rate) >= 0 && Number(rate) <= 1_000_000;
-  }));
-}
 
 export function unconfiguredTariffs() {
   return { ...emptyTariffs, dates: {} };

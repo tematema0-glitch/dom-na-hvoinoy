@@ -69,10 +69,15 @@ async function apiSuite() {
     const initialTheme = await (await owner.get(themeUrl)).json();
     let studio = await readStudio(owner);
     const original = studio.published;
-    const draft = { ...original, global: { ...original.global, intensity: original.global.intensity === 80 ? 81 : 80 } };
+    const draft = { ...original, global: {
+      ...original.global, intensity: original.global.intensity === 80 ? 81 : 80,
+      reverseTiming: true, reverseDelay: 120, reverseSmoothing: 43, reverseEasing: 'cinema',
+    } };
     const revision = studio.revision;
     studio = await writeStudio(owner, { action: 'save', revision, settings: draft });
     assert.equal(studio.draft.global.intensity, draft.global.intensity);
+    assert.equal(studio.draft.global.reverseDelay, 120);
+    assert.equal(studio.draft.global.reverseEasing, 'cinema');
     assert.equal(studio.published.global.intensity, original.global.intensity);
     await writeStudio(owner, { action: 'save', revision, settings: draft }, 409);
     studio = await writeStudio(owner, { action: 'publish', revision: studio.revision });
@@ -158,8 +163,8 @@ async function browserContext(browser, options = {}, handler) {
   return context;
 }
 
-async function ready(page, location = route) {
-  if (!baseSnapshot) await page.clock.setFixedTime(new Date('2026-12-06T12:00:00Z'));
+async function ready(page, location = route, freezeDate = !baseSnapshot) {
+  if (freezeDate) await page.clock.setFixedTime(new Date('2026-12-06T12:00:00Z'));
   const response = await page.goto(url(location), { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200);
   await page.locator('[data-gallery-tabs]:not([hidden])').waitFor({ timeout: 10000 });
@@ -197,7 +202,14 @@ async function smoke(browser) {
       await page.goBack();
       await page.locator('#gallery-dialog').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow after interactions at ${width}px`);
-      if (width === 390) await calendarCases(page);
+      if (width === 390) {
+        await page.locator('.stay-details > summary').click();
+        await page.locator('[data-stay-rates]').waitFor();
+        const tariffs = await page.locator('[data-tariff]').allTextContents();
+        assert.deepEqual(tariffs.map(priceNumber), [20000, 25000, 30000]);
+        await page.locator('.stay-details > summary').click();
+        await calendarCases(page);
+      }
       await page.setViewportSize({ width: height, height: width });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow after rotation at ${width}px`);
       report.push({ width, height, passed: true });
@@ -208,10 +220,11 @@ async function smoke(browser) {
       await context.close();
     }
   }
-  const failureTypes = ['availability', 'frame', 'reduced-motion', 'no-javascript', 'slow', 'stale-quote'];
+  const failureTypes = ['availability', 'pricing', 'frame', 'reduced-motion', 'no-javascript', 'slow', 'stale-quote'];
   for (const failure of failureTypes) {
     const handler = async (route, requestUrl) => {
       if (failure === 'availability' && requestUrl.pathname === '/api/availability' ||
+          failure === 'pricing' && requestUrl.pathname === '/api/pricing' ||
           failure === 'frame' && requestUrl.searchParams.get('view') === 'booking') return route.fulfill({ status: 503, body: '{}' });
       if (failure === 'slow' && ['/api/availability', '/api/booking-quote'].includes(requestUrl.pathname)) {
         await new Promise(resolve => setTimeout(resolve, 750));
@@ -234,6 +247,13 @@ async function smoke(browser) {
         assert.equal(fallback.searchParams.get('view'), 'classic');
         assert.equal(fallback.searchParams.get('ref'), 'QATEST');
         assert.equal(fallback.hash, '#booking');
+      } else if (failure === 'pricing') {
+        await ready(page);
+        await page.locator('.stay-details > summary').click();
+        await page.getByText('Тарифы временно недоступны.', { exact: true }).waitFor();
+        assert.equal(await page.locator('[data-stay-rates]').isVisible(), false);
+        await page.locator('.booking-copy [data-book]').click();
+        await page.locator('#booking-dialog[open]').waitFor();
       } else {
         await ready(page);
         await page.locator('.hero-cta').click();
@@ -322,9 +342,12 @@ async function calendarCases(page) {
     await form.waitFor();
     const summary = await form.locator('[data-booking-summary]').innerText();
     assert.match(summary, new RegExp(Number(item.arrival.slice(-2)) + ' '));
+    assert.equal(priceNumber(await form.locator('[data-form-total]').innerText()), item.total);
+    await form.locator('.booking-form-prices > summary').click();
     const detail = form.locator('[data-price-breakdown]');
     assert.match(await detail.innerText(), /3.*1\s?000/);
     assert.ok((await detail.innerText()).replace(/\D/g, '').includes(String(item.total)));
+    await form.locator('.booking-form-prices > summary').click();
     if (item.mode === 'waitlist') assert.match(await form.locator('[type=submit]').innerText(), /лист ожидания/i);
     if (item === fixtureCases[0]) {
       const classic = new URL(await page.frameLocator('[data-booking-frame] iframe').locator('[data-classic-booking]').getAttribute('href'), base);
@@ -408,7 +431,7 @@ async function performance(browser) {
       });
       for (const cache of ['cold', 'warm']) {
         if (cache === 'warm') await page.goto('about:blank');
-        await ready(page);
+        await ready(page, route, false);
         await page.waitForTimeout(1500);
         const metrics = await page.evaluate(() => {
           const navigation = performance.getEntriesByType('navigation')[0];
@@ -439,11 +462,14 @@ async function performance(browser) {
 const slug = name => name.toLowerCase().replaceAll(' ', '-');
 async function capture(browser) {
   const options = { ...phone, viewport: { width: 390, height: 844 } };
-  const variants = baseSnapshot ? ['Before'] : ['OFF SIGNATURE', 'LIGHT', 'DYNAMIC', 'CINEMATIC', 'STATIC', 'CUSTOM'];
+  if (!baseSnapshot) assert.equal(process.env.OFF_QA_ALLOW_FIXTURE_WRITES, '1', 'Capture saves drafts on the isolated fixture');
+  const variants = baseSnapshot ? ['Before'] : process.env.OFF_QA_PRESETS?.split(',') ||
+    ['OFF SIGNATURE', 'LIGHT', 'DYNAMIC', 'CINEMATIC', 'STATIC', 'CUSTOM', 'SMOOTH', 'OFF EXPERIENCE'];
   const studio = await request.newContext();
   await login(studio);
   const initialDraft = baseSnapshot ? null : (await readStudio(studio)).draft;
   const config = baseSnapshot ? null : await import('../public/off-experience/js/config.js');
+  if (config) assert.ok(variants.every(preset => config.PRESETS.includes(preset)), 'Unknown capture preset');
   for (const preset of variants) {
     const capturePath = baseSnapshot ? route : route + '&studio=1';
     if (!baseSnapshot) {
