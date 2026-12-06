@@ -1,102 +1,157 @@
-const app = document.querySelector('[data-booking-app]');
+import {
+  BOOKING_TIMEOUT, BOOKING_VERSION, bookingDate, envelope, fallbackUrl, rubles,
+  showBreakdown, validBreakdown, validQuote, validSelection, waitlistLabel,
+} from './booking-contract.js';
+
 const embedded = window.parent !== window;
-const dateInputs = () => document.querySelectorAll('#booking input[type="date"]');
-let ready = false;
-let pending;
-let settleTimer;
-let flushSync = callback => callback();
+const form = document.querySelector('#booking');
+const error = document.querySelector('[data-booking-error]');
+const fallback = document.querySelector('[data-classic-booking]');
+const summary = document.querySelector('[data-booking-summary]');
+const guestCount = document.querySelector('[data-booking-guests]');
+const total = document.querySelector('[data-form-total]');
+const mode = document.querySelector('[data-booking-mode]');
+const detail = document.querySelector('[data-price-breakdown]');
+const submit = form.querySelector('button[type="submit"]');
+const receipt = document.querySelector('[data-booking-receipt]');
+const initialRef = new URLSearchParams(location.search).get('ref') || '';
+let revision = -1;
+let request;
+let quote;
+let requestKey;
+let submitting = false;
+let attempt = 0;
 
-function notify(type, data) {
-  if (embedded) window.parent.postMessage({ type, ...data }, location.origin);
+function notify(action, data) {
+  if (embedded) window.parent.postMessage(envelope(action, data), location.origin);
 }
 
-function setInput(input, value) {
-  if (!input || input.value === value) return;
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
+function renderForm(nextQuote) {
+  quote = nextQuote;
+  form.hidden = !quote;
+  submit.disabled = submitting || !quote;
+  if (!quote) return;
+  summary.textContent = `${bookingDate(quote.selection.arrival)} · 16:00 → ${bookingDate(quote.selection.departure)} · 12:00`;
+  if (guestCount) guestCount.textContent = `Гостей — ${quote.selection.guests}`;
+  if (total) total.textContent = rubles(quote.breakdown.total);
+  mode.textContent = quote.mode === 'waitlist' ? 'Лист ожидания' : 'Заявка на бронирование';
+  submit.textContent = quote.mode === 'waitlist' ? waitlistLabel : 'Отправить заявку';
+  showBreakdown(detail, quote.breakdown);
 }
 
-function snapshot() {
-  const inputs = dateInputs();
-  const guests = document.querySelector('#booking input[type="number"]');
-  if (inputs.length === 2 && guests) return { arrival: inputs[0], departure: inputs[1], guests };
-}
-
-function publish() {
-  if (!ready && snapshot()) {
-    ready = true;
-    notify('site-booking:ready');
+async function getQuote(selection, requestedRevision) {
+  const controller = new AbortController();
+  request = controller;
+  const timer = setTimeout(() => controller.abort('timeout'), BOOKING_TIMEOUT);
+  try {
+    const response = await fetch('/api/booking-quote', {
+      method: 'POST', cache: 'no-store', signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: BOOKING_VERSION, revision: requestedRevision, selection }),
+    });
+    if (!response.ok) throw new Error(`Booking quote HTTP ${response.status}`);
+    const result = await response.json();
+    if (requestedRevision !== revision || controller.signal.aborted) return;
+    if (!validQuote(result, revision, selection)) throw new Error('Invalid booking quote');
+    renderForm(result);
+    notify('quote', result);
+  } catch (cause) {
+    if (requestedRevision !== revision || (controller.signal.aborted && controller.signal.reason !== 'timeout')) return;
+    console.warn('OFF EXPERIENCE booking quote', cause);
+    error.textContent = 'Не удалось рассчитать стоимость. Попробуйте ещё раз или откройте классическую форму.';
+    notify('unavailable', { revision });
+  } finally {
+    clearTimeout(timer);
   }
-  if (!pending) return;
-  const { revision, selection } = pending;
-  const inputs = snapshot();
-  if (!inputs || Object.keys(inputs).some(key => inputs[key].value !== selection[key])) return;
-  const amount = document.querySelector('#booking .price-detail strong:last-child')?.textContent.trim();
-  if (amount) {
-    pending = null;
-    clearTimeout(settleTimer);
-    notify('site-booking:quote', { revision, amount });
-  }
 }
-
-const observer = new MutationObserver(publish);
-observer.observe(app, { childList: true, characterData: true, subtree: true });
 
 window.addEventListener('message', event => {
   if (!embedded || event.origin !== location.origin || event.source !== window.parent) return;
-  const { type, revision, selection } = event.data || {};
-  if (type !== 'site-booking:range' || !selection || !Number.isSafeInteger(revision)) return;
-  clearTimeout(settleTimer);
-  pending = null;
-  const inputs = snapshot();
-  if (!inputs) return notify('site-booking:unavailable', { revision });
-  try {
-    // Commit the controls in order. The mounted component owns both validation and the quote.
-    for (const key of Object.keys(inputs)) flushSync(() => setInput(inputs[key], selection[key]));
-    if (!selection.arrival || !selection.departure) return;
-    pending = { revision, selection };
-    publish();
-    if (pending) settleTimer = setTimeout(() => notify('site-booking:unavailable', { revision }), 10500);
-  } catch (error) {
-    console.warn('OFF EXPERIENCE booking controls', error);
-    notify('site-booking:unavailable', { revision });
-  }
+  const message = event.data;
+  if (message?.version !== BOOKING_VERSION || message.type !== 'site-booking:range' ||
+      !Number.isSafeInteger(message.revision) || message.revision <= revision || !message.selection) return;
+  revision = message.revision;
+  request?.abort();
+  error.textContent = '';
+  receipt.hidden = true;
+  renderForm(null);
+  fallback.href = fallbackUrl(fallback.href, message.selection);
+  if (validSelection(message.selection)) void getQuote(message.selection, revision);
 });
 
-async function mount() {
-  const [framework, club, telegram] = await Promise.all([
-    import(app.dataset.framework),
-    import(app.dataset.component),
-    import(app.dataset.telegram),
-  ]);
-  const react = framework.i();
-  const client = framework.t();
-  flushSync = framework.n().flushSync || flushSync;
-  try {
-    if (embedded && window.parent.location.origin === location.origin && typeof window.parent.ym === 'function') {
-      window.ym = (...args) => window.parent.ym(...args);
-    }
-  } catch {
-    // Embedded analytics is optional.
-  }
-  client.createRoot(app).render(react.createElement(
-    react.Fragment,
-    null,
-    react.createElement(telegram.TelegramBridge),
-    react.createElement(club.default),
-  ));
+function newRequestKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
 }
 
-mount().catch(error => {
-  console.warn('OFF EXPERIENCE booking form', error);
-  notify('site-booking:unavailable');
-  document.querySelector('[data-booking-error]')?.removeAttribute('hidden');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!quote || submitting) return;
+  const submittedRevision = revision;
+  const submission = ++attempt;
+  const fields = Object.fromEntries(new FormData(form));
+  requestKey ??= newRequestKey();
+  submitting = true;
+  error.textContent = '';
+  submit.disabled = true;
+  submit.textContent = 'Отправляем…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BOOKING_TIMEOUT + 5000);
+  try {
+    const response = await fetch('/api/bookings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ ...fields, ...quote.selection, requestKey }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    if (!['request', 'waitlist'].includes(result.status) || !Number.isFinite(result.total)) {
+      throw new Error('Не удалось получить подтверждение заявки.');
+    }
+    requestKey = null;
+    if (submittedRevision !== revision) return;
+    form.hidden = true;
+    receipt.hidden = false;
+    receipt.querySelector('h2').textContent = result.status === 'waitlist' ? 'Вы в листе ожидания' : 'Заявка принята';
+    receipt.querySelector('p').textContent = `Стоимость по заявке — ${rubles(result.total)}. Мы свяжемся с вами.`;
+    if (validBreakdown(result.breakdown)) showBreakdown(receipt.querySelector('[data-price-breakdown]'), result.breakdown);
+    receipt.focus();
+    form.reset();
+    form.elements.code.value = initialRef;
+    quote = null;
+  } catch (cause) {
+    if (submittedRevision === revision) {
+      error.textContent = cause.name === 'AbortError'
+        ? 'Связь прервалась. Проверьте соединение и повторите отправку.'
+        : (cause.message || 'Не удалось отправить заявку. Попробуйте ещё раз.');
+    }
+  } finally {
+    clearTimeout(timer);
+    if (attempt === submission) {
+      submitting = false;
+      if (quote) renderForm(quote);
+    }
+  }
 });
 
+form.elements.code.value = initialRef;
+form.elements.code.addEventListener('input', () => {
+  const url = new URL(fallback.href);
+  const code = form.elements.code.value.trim();
+  if (code) url.searchParams.set('ref', code);
+  else url.searchParams.delete('ref');
+  fallback.href = url.href;
+});
+if (embedded) {
+  notify('ready', { ready: true });
+} else {
+  const params = new URLSearchParams(location.search);
+  const selection = { arrival: params.get('arrival'), departure: params.get('departure'), guests: Number(params.get('guests')) };
+  if (validSelection(selection)) void getQuote(selection, ++revision);
+}
+
 document.addEventListener('keydown', event => {
-  if (embedded && event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"][data-state="open"]')) {
+  if (embedded && event.key === 'Escape' && !event.defaultPrevented) {
     event.preventDefault();
-    notify('site-booking:back');
+    notify('back', { revision });
   }
 });

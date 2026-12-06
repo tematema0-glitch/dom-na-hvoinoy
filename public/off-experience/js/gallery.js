@@ -8,9 +8,22 @@ function displayedImage(rect, width, height) {
   return { left: rect.left + (rect.width - w) / 2, top: rect.top + (rect.height - h) / 2, width: w, height: h };
 }
 
+function visibleBox(element) {
+  const rect = element?.getBoundingClientRect();
+  if (!rect) return null;
+  const left = Math.max(0, rect.left);
+  const top = Math.max(0, rect.top);
+  return {
+    left, top,
+    width: Math.min(innerWidth, rect.right) - left,
+    height: Math.min(innerHeight, rect.bottom) - top,
+  };
+}
+
 export function makeGallery(engine) {
   const section = $('#gallery');
   const tabs = $('[data-gallery-tabs]', section);
+  const categoryButtons = $$('[data-category]', tabs);
   const marker = $('[data-tab-marker]', section);
   const main = $('[data-gallery-main]', section);
   const media = $('[data-media]', main);
@@ -25,6 +38,7 @@ export function makeGallery(engine) {
   let category = 'all';
   let available = [...all];
   let activeIndex = 0;
+  let pendingPhoto = null;
   let current = $('img', layers);
   let galleryToken = 0;
   let viewerToken = 0;
@@ -34,7 +48,6 @@ export function makeGallery(engine) {
   let lightIndex = 0;
   let lightPhoto = null;
   let flight = null;
-  let swipe = null;
   let galleryHistory;
   let waitingForBack = false;
   let previousRestoration;
@@ -52,7 +65,7 @@ export function makeGallery(engine) {
   if (typeof ResizeObserver === 'function') new ResizeObserver(trackTab).observe(tabs);
   else window.addEventListener('resize', trackTab, { passive: true });
 
-  function renderThumbs() {
+  function renderThumbs(profile) {
     const page = Math.floor(activeIndex / 4) * 4;
     const visible = available.slice(page, page + 4);
     const prevActive = thumbs.contains(document.activeElement) ? document.activeElement.dataset.thumb : '';
@@ -74,11 +87,19 @@ export function makeGallery(engine) {
         return button;
       }));
       if (prevActive) thumbs.querySelector('[data-thumb="' + prevActive + '"]')?.focus({ preventScroll: true });
+      if (profile?.transitionOn && profile.transition !== 'none') {
+        $$('button', thumbs).forEach((button, index) => {
+          engine.play(button, [
+            { opacity: .46, clipPath: 'polygon(9% 0,100% 0,100% 62%,80% 100%,0 100%,0 22%)' },
+            { opacity: 1, clipPath: 'polygon(0 0,100% 0,100% 100%,100% 100%,0 100%,0 0)' },
+          ], profile, { duration: .45, delay: 32 * index, decorative: true });
+        });
+      }
     }
     $$('button', thumbs).forEach(button => button.setAttribute('aria-current', String(button.dataset.thumb === available[activeIndex])));
   }
 
-  function showLabels() {
+  function showLabels(profile) {
     const id = available[activeIndex];
     caption.textContent = PHOTOS[id].name;
     count.textContent = (activeIndex + 1) + ' / ' + available.length;
@@ -88,36 +109,72 @@ export function makeGallery(engine) {
     media.dataset.asset = id;
     media.style.setProperty('--gallery-focus', PHOTOS[id].focus + '%');
     engine.styleMedia(media);
-    renderThumbs();
+    renderThumbs(profile);
   }
 
-  async function showPhoto(index, force = false) {
-    const wrapped = (index + available.length) % available.length;
-    const id = available[wrapped];
-    if (!force && activeIndex === wrapped) return;
+  async function showPhoto(index, force = false, photos = available, nextCategory = category) {
+    if (!photos.length) return;
+    const wrapped = (index + photos.length) % photos.length;
+    const id = photos[wrapped];
+    if (!force && activeIndex === wrapped) {
+      if (pendingPhoto) {
+        ++galleryToken;
+        pendingPhoto = null;
+        main.removeAttribute('aria-busy');
+      }
+      return;
+    }
     const own = ++galleryToken;
+    pendingPhoto = { wrapped, photos, category: nextCategory };
+    main.setAttribute('aria-busy', 'true');
     const image = createImage(id, '(max-width: 700px) 100vw, 62vw');
     try { await imageReady(image); }
-    catch { return; }
+    catch {
+      if (own === galleryToken) {
+        pendingPhoto = null;
+        main.removeAttribute('aria-busy');
+        caption.textContent = 'Не удалось загрузить фотографию';
+      }
+      return;
+    }
     if (own !== galleryToken) return;
-    const direction = index < activeIndex ? 'right' : 'left';
+    const categoryChanged = category !== nextCategory;
+    const position = id => categoryButtons.findIndex(button => button.dataset.category === id);
+    const backwards = categoryChanged ? position(nextCategory) < position(category) : index < activeIndex;
+    const direction = backwards ? 'right' : 'left';
+    pendingPhoto = null;
+    category = nextCategory;
+    available = photos;
     activeIndex = wrapped;
+    main.removeAttribute('aria-busy');
+    if (categoryChanged) {
+      for (const button of categoryButtons) button.setAttribute('aria-pressed', String(button.dataset.category === category));
+      trackTab();
+    }
     const outgoing = current;
     current = image;
+    outgoing.setAttribute('aria-hidden', 'true');
+    image.style.objectPosition = 'center ' + PHOTOS[id].focus + '%';
     layers.append(image);
-    showLabels();
     const profile = engine.profile('gallery', id);
+    showLabels(profile);
     await engine.finished(engine.transition(image, layers, profile, profile.transition, direction));
     if (outgoing !== current) outgoing.remove();
   }
 
   function chooseCategory(id) {
-    if (category === id) return;
-    category = id;
-    available = id === 'all' ? [...all] : all.filter(photo => PHOTOS[photo].group === id);
-    for (const button of $$('button', tabs)) button.setAttribute('aria-pressed', String(button.dataset.category === id));
-    trackTab();
-    showPhoto(0, true);
+    if ((pendingPhoto?.category || category) === id) return;
+    const photos = id === 'all' ? all : all.filter(photo => PHOTOS[photo].group === id);
+    void showPhoto(0, true, photos, id);
+  }
+
+  function changePhoto(step) {
+    if (pendingPhoto) {
+      const { wrapped, photos, category: chosen } = pendingPhoto;
+      void showPhoto(wrapped + step, true, photos, chosen);
+    } else {
+      void showPhoto(activeIndex + step);
+    }
   }
 
   function fly(source, destination, image, profile, reverse = false) {
@@ -128,53 +185,76 @@ export function makeGallery(engine) {
     proxy.className = 'flip-image';
     proxy.src = image.currentSrc || image.src;
     proxy.alt = '';
-    proxy.style.cssText = 'left:' + end.left + 'px;top:' + end.top + 'px;width:' + end.width + 'px;height:' + end.height + 'px;transform-origin:0 0';
+    proxy.style.cssText = 'left:' + end.left + 'px;top:' + end.top + 'px;width:' + end.width + 'px;height:' + end.height + 'px';
     dialogue.append(proxy);
-    const frameAt = rect => ({
+    const fit = 'center ' + PHOTOS[openPhotos[lightIndex]].focus + '%';
+    const frameAt = (rect, fullscreen) => ({
       left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px',
+      objectPosition: fullscreen ? 'center' : fit,
+      clipPath: fullscreen ? 'inset(0)' : 'inset(0 round 2px)',
     });
     // Object-fit recalculates the crop as the frame moves, keeping the pixels in proportion.
-    const animation = engine.play(proxy, [frameAt(start), frameAt(end)], profile, {
+    const animation = engine.play(proxy, [frameAt(start, reverse), frameAt(end, !reverse)], profile, {
       duration: reverse ? .52 : .72, decorative: true,
     });
     engine.finished(animation).then(() => proxy.remove());
     return animation;
   }
 
-  function paintLightbox(id, direction, first = false) {
+  function flyIn(image, profile, width, height) {
+    const bounds = displayedImage(viewer.getBoundingClientRect(), width, height);
+    flight = fly(visibleBox(openSource), bounds, image, profile);
+    if (flight) image.style.visibility = 'hidden';
+    return engine.finished(flight).then(() => { image.style.visibility = ''; });
+  }
+
+  function paintLightbox(id, direction, first = false, sourceImage) {
     const photo = PHOTOS[id];
     const image = createImage(id, '100vw', 1280);
+    image.dataset.photo = id;
     if (first) image.loading = 'eager';
     const own = ++viewerToken;
-    const prior = lightPhoto;
+    const profile = engine.profile('gallery', id);
+    flight?.cancel();
+    flight = null;
     photoStatus.textContent = '';
     viewer.setAttribute('aria-busy', 'true');
+    let proxyFlight;
+    if (first && sourceImage?.complete && sourceImage.naturalWidth) {
+      const { naturalWidth, naturalHeight } = sourceImage;
+      const proxy = new Image(naturalWidth, naturalHeight);
+      proxy.src = sourceImage.currentSrc || sourceImage.src;
+      proxy.alt = photo.alt;
+      proxy.dataset.photo = id;
+      lightPhoto = proxy;
+      viewer.append(proxy);
+      proxyFlight = flyIn(proxy, profile, naturalWidth, naturalHeight);
+    }
     return imageReady(image).then(async () => {
+      await proxyFlight;
       if (!dialogue.open || own !== viewerToken) return;
       viewer.removeAttribute('aria-busy');
+      const prior = lightPhoto;
       lightPhoto = image;
+      prior?.setAttribute('aria-hidden', 'true');
       viewer.append(image);
       $('[data-lightbox-count]', dialogue).textContent = (lightIndex + 1) + ' / ' + openPhotos.length;
       $('[data-lightbox-caption]', dialogue).textContent = photo.name;
-      const profile = engine.profile('gallery', id);
-      if (first) {
-        const bounds = displayedImage(viewer.getBoundingClientRect(), ...photo.size);
-        flight = fly(openSource?.getBoundingClientRect(), bounds, image, profile);
-        if (flight) image.style.visibility = 'hidden';
-        await engine.finished(flight);
-        image.style.visibility = '';
+      if (first && !proxyFlight) {
+        await flyIn(image, profile, ...photo.size);
       } else {
-        await engine.finished(engine.transition(image, viewer, profile, profile.transition, direction));
+        const mode = first && proxyFlight && profile.transition !== 'none' ? 'crossfade' : profile.transition;
+        await engine.finished(engine.transition(image, viewer, profile, mode, direction));
       }
       if (prior !== lightPhoto) prior?.remove();
     }).catch(() => {
       if (!dialogue.open || own !== viewerToken) return;
       viewer.removeAttribute('aria-busy');
-      for (const frame of $$('img', viewer)) frame.remove();
-      lightPhoto = null;
       $('[data-lightbox-count]', dialogue).textContent = (lightIndex + 1) + ' / ' + openPhotos.length;
       $('[data-lightbox-caption]', dialogue).textContent = photo.name;
-      photoStatus.textContent = 'Фотография не загрузилась. Можно перейти к соседней.';
+      photoStatus.textContent = lightPhoto?.dataset.photo === id
+        ? 'Доступна уменьшенная фотография.'
+        : 'Фотография не загрузилась. Можно перейти к соседней.';
     });
   }
 
@@ -183,11 +263,14 @@ export function makeGallery(engine) {
     async beforeClose() {
       dialogue.toggleAttribute('data-gallery-closing', engine.transitions);
       const same = sourcePhoto === openPhotos[lightIndex];
-      const source = openSource?.getBoundingClientRect();
-      const eligible = same && source && source.bottom > 0 && source.top < innerHeight;
+      const target = same ? openSource : $$('button', thumbs).find(button => button.dataset.thumb === openPhotos[lightIndex]);
+      const source = visibleBox(target);
+      const eligible = source && source.width > 3 && source.height > 3 && lightPhoto?.dataset.photo === openPhotos[lightIndex];
       if (lightPhoto && eligible) {
-        const profile = engine.profile('gallery', sourcePhoto);
-        const bounds = displayedImage(viewer.getBoundingClientRect(), ...PHOTOS[sourcePhoto].size);
+        const id = lightPhoto.dataset.photo;
+        const profile = engine.profile('gallery', id);
+        const size = lightPhoto.naturalWidth > 0 ? [lightPhoto.naturalWidth, lightPhoto.naturalHeight] : PHOTOS[id].size;
+        const bounds = displayedImage(viewer.getBoundingClientRect(), ...size);
         flight?.cancel();
         const animation = fly(source, bounds, lightPhoto, profile, true);
         if (animation) lightPhoto.style.visibility = 'hidden';
@@ -245,7 +328,7 @@ export function makeGallery(engine) {
     openPhotos = source === main ? [...available] : all;
     lightIndex = openPhotos.indexOf(id);
     const sectionImage = source?.closest('section')?.querySelector('[data-media][data-asset="' + id + '"] img');
-    const thumb = source?.querySelector('img') || sectionImage || (source?.closest('.hero') && $$('[data-hero-frame] img', hero).at(-1));
+    const thumb = source?.querySelector('img') || sectionImage || ((!source || source.closest('.hero')) && $$('[data-hero-frame] img', hero).at(-1));
     openSource = thumb?.closest('[data-media]') || thumb;
     sourcePhoto = id;
     $('[data-lightbox-count]', dialogue).textContent = (lightIndex + 1) + ' / ' + openPhotos.length;
@@ -260,7 +343,7 @@ export function makeGallery(engine) {
       galleryHistory = null;
       restoreHistoryScroll();
     }
-    void paintLightbox(id, 'left', true);
+    void paintLightbox(id, 'left', true, thumb);
     return true;
   }
 
@@ -281,8 +364,8 @@ export function makeGallery(engine) {
     const button = event.target.closest('[data-category]');
     if (button) chooseCategory(button.dataset.category);
   });
-  $('[data-gallery-prev]', section).addEventListener('click', () => showPhoto(activeIndex - 1));
-  $('[data-gallery-next]', section).addEventListener('click', () => showPhoto(activeIndex + 1));
+  $('[data-gallery-prev]', section).addEventListener('click', () => changePhoto(-1));
+  $('[data-gallery-next]', section).addEventListener('click', () => changePhoto(1));
   $('[data-lightbox-close]', dialogue).addEventListener('click', () => dialog.close());
   $('[data-lightbox-prev]', dialogue).addEventListener('click', () => move(-1));
   $('[data-lightbox-next]', dialogue).addEventListener('click', () => move(1));
@@ -290,20 +373,46 @@ export function makeGallery(engine) {
     if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
     if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
   });
-  viewer.addEventListener('touchstart', event => {
-    const touch = event.changedTouches[0];
-    swipe = event.touches.length === 1 ? [touch.identifier, touch.clientX, touch.clientY] : null;
-  }, { passive: true });
-  viewer.addEventListener('touchend', event => {
-    if (!swipe) return;
-    const touch = Array.from(event.changedTouches).find(item => item.identifier === swipe[0]);
-    if (!touch) return;
-    const x = touch.clientX - swipe[1];
-    const y = touch.clientY - swipe[2];
-    swipe = null;
-    if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(y) * 1.2) move(x > 0 ? -1 : 1);
-  }, { passive: true });
-  viewer.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+  function swipePhotos(surface, navigate) {
+    let start;
+    let preventClickUntil = 0;
+    const reset = () => {
+      start = null;
+      surface.style.removeProperty('--swipe-x');
+    };
+    const direction = event => {
+      if (!start) return;
+      const touch = Array.from(event.changedTouches).find(item => item.identifier === start.identifier);
+      if (!touch) return;
+      return { x: touch.clientX - start.clientX, y: touch.clientY - start.clientY };
+    };
+    surface.addEventListener('touchstart', event => {
+      reset();
+      if (event.touches.length === 1) start = event.changedTouches[0];
+    }, { passive: true });
+    surface.addEventListener('touchmove', event => {
+      const gesture = direction(event);
+      if (!gesture || !engine.transitions || event.touches.length !== 1) return;
+      const { x, y } = gesture;
+      if (Math.abs(x) > 12 && Math.abs(x) > 1.3 * Math.abs(y)) {
+        surface.style.setProperty('--swipe-x', Math.max(-35, Math.min(35, x * .26)) + 'px');
+      }
+    }, { passive: true });
+    surface.addEventListener('touchend', event => {
+      const gesture = direction(event);
+      reset();
+      if (gesture && Math.abs(gesture.x) > 42 && Math.abs(gesture.x) > 1.25 * Math.abs(gesture.y)) {
+        preventClickUntil = performance.now() + 380;
+        navigate(gesture.x > 0 ? -1 : 1);
+      }
+    }, { passive: true });
+    surface.addEventListener('touchcancel', reset, { passive: true });
+    surface.addEventListener('click', event => {
+      if (performance.now() < preventClickUntil) event.preventDefault();
+    });
+  }
+  swipePhotos(viewer, move);
+  swipePhotos(main, changePhoto);
   for (const photo of $$('[data-media][data-asset]')) {
     if (photo.closest('a') || !PHOTOS[photo.dataset.asset]) continue;
     photo.dataset.galleryOpen = photo.dataset.asset;
@@ -312,12 +421,15 @@ export function makeGallery(engine) {
     photo.setAttribute('aria-label', 'Увеличить — ' + PHOTOS[photo.dataset.asset].name);
   }
   const captionLink = $('[data-hero-caption]', hero);
-  captionLink.tabIndex = 0;
-  captionLink.setAttribute('role', 'button');
+  captionLink.hidden = false;
+  captionLink.addEventListener('click', () => {
+    const activeFrame = $$('[data-hero-frame]', hero).at(-1);
+    if (activeFrame) open(activeFrame.dataset.asset, captionLink);
+  });
   const launch = (event, target) => {
     const source = target.closest('[data-gallery-open]');
     if (source && open(source.dataset.galleryOpen, source)) return true;
-    if ((target === hero || target === captionLink || captionLink.contains(target) || target.classList.contains('hero-inner')) &&
+    if ((target === hero || target.classList.contains('hero-inner')) &&
         !target.closest('a, button')) {
       const image = $$('[data-hero-frame]', hero).at(-1);
       if (image) return open(image.dataset.asset, target === hero ? null : target);
@@ -338,13 +450,9 @@ export function makeGallery(engine) {
   showLabels();
   trackTab();
   return { selectAsset(id) {
-    if (!available.includes(id)) {
-      category = 'all';
-      available = [...all];
-      for (const button of $$('button', tabs)) button.setAttribute('aria-pressed', String(button.dataset.category === 'all'));
-      trackTab();
-    }
-    const index = available.indexOf(id);
-    return index >= 0 ? showPhoto(index, true) : Promise.resolve();
+    const inCategory = available.includes(id);
+    const photos = inCategory ? available : all;
+    const index = photos.indexOf(id);
+    return index >= 0 ? showPhoto(index, true, photos, inCategory ? category : 'all') : Promise.resolve();
   } };
 }

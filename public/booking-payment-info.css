@@ -137,3 +137,9 @@
   border-left:0;
  }
 }
+
+.classic-daily-rates { margin: 0 0 1rem; }
+.classic-daily-rates > summary { cursor: pointer; }
+.classic-daily-rates > dl { margin: .5rem 0 0; }
+.classic-daily-rates > dl > div { display: flex; justify-content: space-between; gap: .75rem; }
+.classic-daily-rates dd { margin: 0; }

@@ -1,6 +1,7 @@
 import { dateRangeInclusive } from '/date-price-range.js';
 import { $, dialogController, focusWithoutScroll } from './dialog.js';
 import { embedBooking } from './booking-embed.js';
+import { BOOKING_MAX_NIGHTS, fallbackUrl, requestLabel, rubles, showBreakdown, waitlistLabel } from './booking-contract.js';
 
 const dayMs = 86400000;
 const iso = date => date.toISOString().slice(0, 10);
@@ -14,15 +15,20 @@ export function makeBooking(engine) {
   const element = $('#booking-dialog');
   const panel = $('[data-book-panel]', element);
   const datesPanel = $('[data-book-dates]', panel);
+  const dialogTitle = $('#calendar-title', panel);
   const back = $('[data-booking-back]', panel);
   const monthLabel = $('[data-month]', panel);
   const grid = $('[data-calendar]', panel);
   const status = $('[data-calendar-status]', panel);
   const price = $('[data-price]', panel);
+  const breakdown = $('[data-price-breakdown]', panel);
+  const proceedLabel = $('[data-book-confirm] span', panel);
   const guests = $('[data-guests]', panel);
   const proceed = $('[data-book-confirm]', panel);
   const fallback = $('[data-booking-fallback]', panel);
   const errorMessage = $('[data-booking-error]', fallback);
+  const classicLink = $('a', fallback);
+  const classicHref = classicLink.href;
   const frameHolder = $('[data-booking-frame]', panel);
   const prev = $('[data-month-prev]', panel);
   const next = $('[data-month-next]', panel);
@@ -73,7 +79,7 @@ export function makeBooking(engine) {
   function nights(from, to) {
     if (!from || !to || from >= to) return [];
     try {
-      return dateRangeInclusive(from, iso(new Date(+fromIso(to) - dayMs)), 60);
+      return dateRangeInclusive(from, iso(new Date(+fromIso(to) - dayMs)), BOOKING_MAX_NIGHTS);
     } catch {
       return [];
     }
@@ -92,8 +98,10 @@ export function makeBooking(engine) {
     const count = selected.length;
     const word = { one: 'ночь', few: 'ночи', many: 'ночей', other: 'ночей' }[plural.select(count)];
     const range = formatDate.format(fromIso(start)) + ' — ' + formatDate.format(fromIso(end));
-    return range + ' · ' + count + ' ' + word +
-      (selected.some(occupied) ? '. Есть занятые даты. Владелец предложит свободный вариант.' : '');
+    const waiting = quote ? quote.mode === 'waitlist' : selected.some(occupied);
+    const mode = waiting ? '. Есть занятые даты. Выбран лист ожидания.' : '';
+    const checkout = occupied(end) ? `${waiting ? '' : '.'} Ночь после выезда занята.` : '';
+    return range + ' · ' + count + ' ' + word + mode + checkout;
   }
 
   function render(focusDate = null) {
@@ -105,7 +113,8 @@ export function makeBooking(engine) {
     const offset = (month.getUTCDay() + 6) % 7;
     const last = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
     const fragment = document.createDocumentFragment();
-    for (let index = 0; index < 42; index++) {
+    const cells = Math.ceil((offset + last) / 7) * 7;
+    for (let index = 0; index < cells; index++) {
       const day = index - offset + 1;
       if (day < 1 || day > last) {
         const blank = document.createElement('span');
@@ -120,12 +129,26 @@ export function makeBooking(engine) {
       button.className = 'calendar-day';
       button.dataset.date = value;
       button.textContent = day;
-      button.disabled = availability !== 'ready' || value < earliest;
-      const busy = availability === 'ready' && occupied(value);
+      const past = value < earliest;
+      const unknown = !past && availability !== 'ready';
+      const busy = !past && !unknown && occupied(value);
+      const inRange = selected.includes(value);
+      const arrival = value === start;
+      const departure = value === end;
+      button.disabled = past || unknown;
+      button.toggleAttribute('data-past', past);
+      button.toggleAttribute('data-unknown', unknown);
       button.toggleAttribute('data-occupied', busy);
-      button.setAttribute('aria-label', longDate.format(time) + (busy ? ', ночь занята' : ''));
-      button.setAttribute('aria-pressed', String(value === start || value === end));
-      if (selected.includes(value) && value !== start) button.dataset.range = '';
+      button.toggleAttribute('data-arrival', arrival);
+      button.toggleAttribute('data-departure', departure);
+      button.toggleAttribute('data-range', inRange && !arrival);
+      button.toggleAttribute('data-occupied-in-range', busy && inRange);
+      button.toggleAttribute('data-occupied-after-departure', busy && departure);
+      const nightLabel = past ? 'дата прошла' : unknown ? 'доступность неизвестна' :
+        busy ? (departure ? 'ночь после выезда занята' : 'ночь занята') : 'ночь свободна';
+      const selectionLabel = arrival ? ', заезд' : departure ? ', выезд' : inRange ? ', в выбранном диапазоне' : '';
+      button.setAttribute('aria-label', `${longDate.format(time)}, ${nightLabel}${selectionLabel}`);
+      button.setAttribute('aria-pressed', String(arrival || departure));
       fragment.append(button);
     }
     grid.replaceChildren(fragment);
@@ -133,23 +156,32 @@ export function makeBooking(engine) {
     status.textContent = describe();
   }
 
-  function showQuote(amount) {
-    const previous = quote;
-    quote = availability === 'ready' ? amount : null;
-    amount = quote;
-    price.textContent = amount || '—';
+  function showQuote(result) {
+    const previous = quote?.breakdown.total;
+    quote = availability === 'ready' ? result : null;
+    price.textContent = quote ? rubles(quote.breakdown.total) : '—';
     proceed.disabled = !quote || !bridge.ready;
-    if (amount && amount !== previous) {
-      const profile = engine.profile('booking');
-      if (engine.transitions && profile.transitionOn && profile.transition !== 'none') {
-        engine.play(price, [{ opacity: .05, transform: 'translateY(8px) scale(.92)' }, { opacity: 1, transform: 'none' }], profile, { duration: .54 });
+    const waitlist = quote ? quote.mode === 'waitlist' : nights(start, end).some(occupied);
+    proceedLabel.textContent = waitlist ? waitlistLabel : requestLabel;
+    status.textContent = describe();
+    showBreakdown(breakdown, quote?.breakdown, { showTotal: false });
+    if (quote && quote.breakdown.total !== previous) {
+      try {
+        const profile = engine.profile('booking');
+        if (engine.transitions && profile.transitionOn && profile.transition !== 'none') {
+          engine.play(price, [{ opacity: .05, transform: 'translateY(8px) scale(.92)' }, { opacity: 1, transform: 'none' }], profile, { duration: .54 });
+        }
+      } catch (error) {
+        console.warn('OFF EXPERIENCE quote motion', error);
       }
     }
   }
 
   function updateRange() {
     showQuote(null);
-    bridge.range(start, end, guests.value);
+    const selection = { arrival: start || '', departure: end || '', guests: Number(guests.value) };
+    classicLink.href = fallbackUrl(classicHref, selection);
+    bridge.range(selection);
   }
 
   function choose(date) {
@@ -173,7 +205,8 @@ export function makeBooking(engine) {
     if (candidate < firstMonth || candidate > lastMonth) return;
     month = candidate;
     render();
-    engine.calendar(grid, step > 0 ? 'right' : 'left');
+    try { engine.calendar(grid, step > 0 ? 'right' : 'left'); }
+    catch (error) { console.warn('OFF EXPERIENCE calendar motion', error); }
   }
 
   async function refreshAvailability() {
@@ -212,6 +245,7 @@ export function makeBooking(engine) {
     if (!element.open) return;
     const restoreFocus = datesPanel.hidden;
     datesPanel.hidden = false;
+    dialogTitle.textContent = 'Выбрать даты';
     back.hidden = true;
     bridge.visible(false);
     if (restoreFocus) {
@@ -224,11 +258,13 @@ export function makeBooking(engine) {
   function showForm() {
     if (!quote || !bridge.ready) return;
     datesPanel.hidden = true;
+    dialogTitle.textContent = 'Данные гостя';
     back.hidden = false;
     bridge.visible(true);
     element.scrollTop = 0;
     focusWithoutScroll(back);
-    engine.panel(frameHolder, 'booking', true, 'calendar');
+    try { engine.panel(frameHolder, 'booking', true, 'calendar'); }
+    catch (error) { console.warn('OFF EXPERIENCE form motion', error); }
   }
 
   for (let count = 1; count <= 30; count++) {

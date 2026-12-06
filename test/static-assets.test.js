@@ -47,7 +47,7 @@ test('static assets remain correctly served on repeated visits',async t=>{
   assert.match(image.headers.get('content-type')||'',/^image\/jpeg/);
   assert.ok((await image.arrayBuffer()).byteLength>1000);
  }
- const js=await fetch(base+'/_next/static/chunks/index-CzOB0V2F.js');
+ const js=await fetch(base+'/_next/static/chunks/index-signature-1.js');
  assert.equal(js.status,200);
  assert.match(js.headers.get('content-type')||'',/javascript/);
  for(const url of ['/_next/static/css/not-found.css','/cdn-cgi/challenge-platform/scripts/jsd/main.js','/missing-photo.webp']){

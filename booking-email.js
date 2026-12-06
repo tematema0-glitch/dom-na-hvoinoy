@@ -123,7 +123,8 @@ export function completeBookingSubmission(booking,{respond,notify}){
   id:booking.id,
   status:booking.status,
   total:booking.total,
-  availability:booking.status==='waitlist'?'waitlist':'request'
+  availability:booking.status==='waitlist'?'waitlist':'request',
+  ...(booking.breakdown && {breakdown:booking.breakdown})
  });
  notify(booking);
 }

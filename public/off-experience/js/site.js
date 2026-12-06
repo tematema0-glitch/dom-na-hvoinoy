@@ -1,10 +1,10 @@
-import { DEFAULTS } from './config.js';
+import { normalize } from './config.js';
 import { $, $$, dialogController, focusWithoutScroll } from './dialog.js';
 
 let savedMotion;
 try { savedMotion = JSON.parse($('[data-motion-settings]')?.textContent || '{}'); }
 catch { savedMotion = {}; }
-const settings = { ...DEFAULTS, global: { ...DEFAULTS.global, ...savedMotion } };
+let settings = normalize(savedMotion);
 const quiet = {
   settings, enabled: false, transitions: false, profile: () => ({}),
   panel() {}, calendar() {}, play() {}, transition() {}, styleMedia() {}, styleHero() {}, showHero() {},
@@ -67,9 +67,35 @@ void start('booking', () => import('./booking.js'), ({ makeBooking }) => {
 });
 // Loading motion first lets the hero retain its original entrance, even though hero failure is isolated.
 const motionReady = start('motion', () => import('./motion.js'), ({ MotionEngine }) => { engine = new MotionEngine(settings); });
-void start('gallery', () => import('./gallery.js'), ({ makeGallery }) => makeGallery(motion));
-void start('hero', async () => {
+let gallery;
+void start('gallery', () => import('./gallery.js'), ({ makeGallery }) => { gallery = makeGallery(motion); });
+let hero;
+const heroReady = start('hero', async () => {
   const module = await import('./hero.js');
   await motionReady;
   return module;
-}, ({ makeHero }) => makeHero(motion).apply(settings));
+}, ({ makeHero }) => {
+  hero = makeHero(motion);
+  hero.apply(settings);
+});
+
+const query = new URLSearchParams(location.search);
+if (window.parent !== window && query.get('view') === 'off-experience' && query.get('studio') === '1') {
+  void start('studio', async () => {
+    const preview = await import('./studio-preview.js');
+    await Promise.all([motionReady, heroReady]);
+    return preview;
+  }, ({ installStudioPreview }) => installStudioPreview(motion, next => {
+    if (JSON.stringify(settings) === JSON.stringify(next)) return;
+    settings = next;
+    quiet.settings = next;
+    engine.update?.(next);
+    hero?.apply(next);
+  }, () => {
+    if (hero?.replayIntro) hero.replayIntro();
+    else hero?.apply(settings, { replay: true });
+  }, (section, photo) => {
+    if (section === 'hero') void hero?.selectAsset(photo);
+    if (section === 'gallery') void gallery?.selectAsset(photo);
+  }));
+}

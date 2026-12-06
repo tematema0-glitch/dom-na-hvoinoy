@@ -1,8 +1,8 @@
 import { dateRangeInclusive, checkedNightlyPrice, changeDatePrices } from './public/date-price-range.js';
 
-const DEFAULT_PRICING = Object.freeze({ weekday:23000, friday:30000, saturday:34000, dates:{} });
+import { validPricing, validTariff } from './booking-pricing.js';
 function error(message) { return Object.assign(new Error(message), { status:400 }); }
-function acceptableBasePrice(value) { const price = Number(value); return Number.isFinite(price) && price >= 0 && price <= 1_000_000; }
+
 
 // All pricing edits serialize on the same settings row so a bulk change cannot
 // overwrite another owner's single-date or weekday update from a second session.
@@ -10,13 +10,13 @@ export async function handlePricingAction(pool, input) {
   const x = input || {};
   let transform;
   if (x.action === 'setPrices') {
+    if (![x.weekday, x.friday, x.saturday].every(validTariff)) throw error('Invalid base prices');
     const weekday = Number(x.weekday), friday = Number(x.friday), saturday = Number(x.saturday);
-    if (![weekday, friday, saturday].every(acceptableBasePrice)) throw error('Invalid base prices');
     transform = current => ({...current,weekday,friday,saturday});
   } else if (x.action === 'setDatePrice') {
     let dates;
     try { dates = dateRangeInclusive(x.date,x.date); } catch { throw error('Invalid calendar date'); }
-    if (!acceptableBasePrice(x.price)) throw error('Invalid nightly price');
+    if (!validTariff(x.price)) throw error('Invalid nightly price');
     const price = Number(x.price);
     transform = current => changeDatePrices(current,dates,price);
   } else if (x.action === 'removeDatePrice') {
@@ -40,10 +40,11 @@ export async function handlePricingAction(pool, input) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query("INSERT INTO settings(key,value) VALUES('pricing',$1) ON CONFLICT(key) DO NOTHING",[DEFAULT_PRICING]);
+    await client.query("INSERT INTO settings(key,value) VALUES('pricing',$1) ON CONFLICT(key) DO NOTHING",[{}]);
     const stored = await client.query("SELECT value FROM settings WHERE key='pricing' FOR UPDATE");
-    const current = stored.rows[0]?.value || DEFAULT_PRICING;
+    const current = stored.rows[0]?.value || {};
     const next = transform(current);
+    if (!validPricing(next)) throw error('Сначала сохраните обычные тарифы');
     await client.query("UPDATE settings SET value=$1,updated_at=now() WHERE key='pricing'",[next]);
     await client.query('COMMIT');
     return { ok:true };

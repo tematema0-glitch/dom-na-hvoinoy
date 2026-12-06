@@ -1,0 +1,7 @@
+.price-breakdown { color: var(--paper); border-block: 1px solid #a7a48a65; margin-block: .5rem; padding-block: .4rem; font-size: .82rem; }
+.price-breakdown dl { margin: 0; }
+.price-breakdown dl > div { display: flex; justify-content: space-between; gap: .5rem; padding-block: .14rem; }
+.price-breakdown dd { flex: none; margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.price-breakdown [data-total] { margin-top: .2rem; border-top: 1px solid #a7a48a65; font-weight: 700; }
+.price-breakdown summary { cursor: pointer; padding-block: .24rem; color: var(--accent); }
+.price-breakdown details dl { padding-inline-start: .55rem; }

@@ -1,4 +1,6 @@
-const timeoutMs = 12000;
+import { BOOKING_TIMEOUT, BOOKING_VERSION, envelope, validQuote, validSelection } from './booking-contract.js';
+
+const timeoutMs = BOOKING_TIMEOUT + 2000;
 const telegramHash = /(?:^#|&)tgWebAppData=/.test(location.hash) ? location.hash : '';
 
 function bookingUrl() {
@@ -13,7 +15,7 @@ export function embedBooking(holder, { onQuote, onReady, onBack, onError }) {
   let frame;
   let ready = false;
   let revision = 0;
-  let selection = { arrival: '', departure: '', guests: '' };
+  let selection = {};
   let deadline;
 
   function fail() {
@@ -28,31 +30,32 @@ export function embedBooking(holder, { onQuote, onReady, onBack, onError }) {
   function send() {
     if (!ready) return;
     clearTimeout(deadline);
-    frame.contentWindow.postMessage({ type: 'site-booking:range', revision, selection }, location.origin);
-    if (selection.arrival && selection.departure) deadline = setTimeout(fail, timeoutMs);
+    frame.contentWindow.postMessage(envelope('range', { revision, selection }), location.origin);
+    if (validSelection(selection)) deadline = setTimeout(fail, timeoutMs);
   }
 
   window.addEventListener('message', event => {
     if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
     const message = event.data;
-    switch (message?.type) {
+    if (message?.version !== BOOKING_VERSION) return;
+    switch (message.type) {
       case 'site-booking:ready':
-        if (ready) return;
+        if (ready || message.ready !== true) return;
         clearTimeout(deadline);
         ready = true;
         onReady();
         send();
         break;
       case 'site-booking:quote':
-        if (!ready || message.revision !== revision || typeof message.amount !== 'string' || !message.amount) return;
+        if (!ready || !validQuote(message, revision, selection)) return;
         clearTimeout(deadline);
-        onQuote(message.amount);
+        onQuote(message);
         break;
       case 'site-booking:unavailable':
-        if (message.revision == null || message.revision === revision) fail();
+        if (message.revision === revision) fail();
         break;
       case 'site-booking:back':
-        onBack();
+        if (ready && message.revision === revision) onBack();
         break;
     }
   });
@@ -60,7 +63,7 @@ export function embedBooking(holder, { onQuote, onReady, onBack, onError }) {
   function load() {
     if (frame) return;
     frame = document.createElement('iframe');
-    frame.title = 'Действующая форма бронирования дома';
+    frame.title = 'Форма бронирования дома';
     frame.src = bookingUrl().href;
     frame.tabIndex = -1;
     frame.setAttribute('aria-hidden', 'true');
@@ -69,8 +72,8 @@ export function embedBooking(holder, { onQuote, onReady, onBack, onError }) {
     deadline = setTimeout(fail, timeoutMs);
   }
 
-  function range(arrival, departure, guests) {
-    selection = { arrival: arrival || '', departure: departure || '', guests: String(guests) };
+  function range(next) {
+    selection = next;
     revision++;
     send();
   }

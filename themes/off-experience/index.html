@@ -10,9 +10,11 @@
   <link rel="preload" as="image" type="image/avif" media="(min-width: 701px)" imagesrcset="/off-experience/assets/photos/hero-desktop-900.avif 900w, /off-experience/assets/photos/hero-desktop-1280.avif 1280w" imagesizes="100vw" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/off-experience/assets/fonts/roboto-condensed-cyr.woff2">
   <link rel="stylesheet" href="/off-experience/site.css">
+  <link rel="stylesheet" href="/off-experience/booking-prices.css">
   <link rel="stylesheet" href="/off-experience/booking-bridge.css">
   <script type="application/json" data-motion-settings><!--MOTION_SETTINGS--></script>
   <script type="module" src="/off-experience/js/site.js?v=2"></script>
+  <noscript><style>.menu-button { display: none; }</style></noscript>
 </head>
 <body id="top" tabindex="-1">
   <!--SITE_ANALYTICS_NOSCRIPT-->
@@ -27,6 +29,65 @@
     <symbol id="mic" viewBox="0 0 32 32"><path d="m12 19-8 8a2 2 0 0 0 3 3l9-10M18 21c-4 1-8-2-8-6s4-9 8-11 10 1 10 6c0 4-5 10-10 11Z"/></symbol>
     <symbol id="wifi" viewBox="0 0 32 32"><path d="M3 12a21 21 0 0 1 26 0M7 17a15 15 0 0 1 18 0m-14 5a8 8 0 0 1 10 0"/><circle cx="16" cy="27" r="1"/></symbol>
   </svg>
+  <div class="brand-intro" data-brand-intro aria-hidden="true" hidden>
+    <div class="brand-intro-inner">
+      <span class="brand-mark"></span>
+      <p class="display">Собери<br>своих</p>
+      <span class="brand-intro-place">На Хвойной</span>
+      <span class="brand-intro-track"></span>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const cover = document.querySelector('[data-brand-intro]');
+      let settings;
+      try { settings = JSON.parse(document.querySelector('[data-motion-settings]').textContent); }
+      catch { return; }
+      const policy = settings?.global || settings;
+      const query = new URLSearchParams(location.search);
+      const device = matchMedia('(max-width: 700px)').matches ? 'mobile' : 'desktop';
+      if (policy?.enabled === false || settings?.preset === 'STATIC' ||
+          policy?.devices?.[device]?.enabled === false ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches || location.hash ||
+          query.has('book') || query.has('studio')) return;
+      const started = performance.now();
+      cover.hidden = false;
+      function settle(force = false) {
+        if (cover.hidden || cover.hasAttribute('data-leaving')) return;
+        clearTimeout(deadline);
+        window.removeEventListener('pointerdown', skip);
+        window.removeEventListener('keydown', skip);
+        window.removeEventListener('scroll', skip);
+        window.removeEventListener('load', onResource, true);
+        window.removeEventListener('error', onResource, true);
+        if (force || performance.now() - started < 130 || scrollY > 24) {
+          cover.hidden = true;
+          cover.dispatchEvent(new Event('intro:ready'));
+          return;
+        }
+        cover.dataset.departed = String(performance.now());
+        cover.setAttribute('data-leaving', '');
+        cover.dispatchEvent(new Event('intro:ready'));
+        setTimeout(() => { cover.hidden = true; cover.removeAttribute('data-leaving'); }, 680);
+      }
+      function skip() { settle(true); }
+      function onResource(event) {
+        if (event.target instanceof HTMLImageElement && event.target.closest('.hero-default')) {
+          settle(event.type === 'error');
+        }
+      }
+      const deadline = setTimeout(settle, 1250);
+      window.addEventListener('pointerdown', skip, { once: true });
+      window.addEventListener('keydown', skip, { once: true });
+      window.addEventListener('scroll', skip, { passive: true, once: true });
+      window.addEventListener('load', onResource, true);
+      window.addEventListener('error', onResource, true);
+      document.addEventListener('DOMContentLoaded', () => {
+        const image = document.querySelector('.hero-default img');
+        if (!image || image.complete) settle(!image?.naturalWidth);
+      }, { once: true });
+    })();
+  </script>
   <a class="skip-link" href="#about">К содержанию</a>
   <header class="site-header" data-navigation>
     <div class="shell header-inner">
@@ -52,24 +113,27 @@
           <img src="/off-experience/assets/photos/hero-desktop-1280.webp" srcset="/off-experience/assets/photos/hero-desktop-900.webp 900w, /off-experience/assets/photos/hero-desktop-1280.webp 1280w" sizes="100vw" width="1280" height="873" alt="" fetchpriority="high" decoding="async">
         </picture></div>
         <div class="hero-shade"></div>
+        <div class="hero-edit" data-hero-edit></div>
       </div>
+      <span class="hero-seam" data-motion-accent aria-hidden="true"></span>
       <div class="shell hero-inner">
         <div class="hero-copy">
           <p class="eyebrow hero-location" data-intro>Екатеринбург</p>
-          <h1 id="hero-title" class="hero-title" aria-label="Собери своих">
+          <h1 id="hero-title" class="hero-title" aria-label="Собери своих на Хвойной">
             <span class="line"><span data-hero-line>Собери</span></span>
             <span class="line accent"><span data-hero-line data-accent-word>своих</span></span>
+            <span class="line hero-title-place"><span data-hero-line>На Хвойной</span></span>
           </h1>
           <p class="hero-description" data-intro>Большой дом для главного —<br>встречи с близкими</p>
           <a class="cta hero-cta" data-book data-intro href="<!--CLASSIC_BOOKING_URL-->"><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></a>
         </div>
-        <div class="hero-bottom">
+        <div class="hero-bottom" data-motion-controls>
           <div class="hero-controls" aria-label="Фотографии первого экрана" data-hero-controls hidden>
             <span class="hero-count" data-hero-count aria-hidden="true">01 / 04</span>
             <div class="hero-steps" data-hero-steps></div>
             <button class="hero-pause" type="button" aria-label="Поставить смену кадров на паузу" data-hero-pause><span aria-hidden="true"></span></button>
           </div>
-          <span class="hero-caption" data-hero-caption>Дом<br>на Хвойной</span>
+          <button type="button" class="hero-caption" data-hero-caption hidden aria-label="Увеличить фотографию дома"><span data-hero-caption-text>Дом<br>на Хвойной</span><svg class="icon" aria-hidden="true"><use href="#expand"/></svg></button>
         </div>
       </div>
     </section>
@@ -85,6 +149,7 @@
             <img src="/off-experience/assets/photos/living-768.webp" srcset="/off-experience/assets/photos/living-400.webp 400w, /off-experience/assets/photos/living-768.webp 768w, /off-experience/assets/photos/living-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 62vw" width="1290" height="933" loading="lazy" decoding="async" alt="Гостиная с большим диваном и камином">
           </div></div>
         </div>
+        <span class="welcome-seam" aria-hidden="true"></span>
       </div>
     </section>
     <ul class="shell facts" id="amenities" tabindex="-1" aria-label="Удобства дома" data-motion-section="living">
@@ -117,6 +182,7 @@
     </section>
 
     <section class="living chapter-wide" id="living" aria-labelledby="living-title" data-motion-section="living">
+      <span class="chapter-seam" data-motion-accent aria-hidden="true"></span>
       <div class="shell">
         <div class="wide-heading">
           <div><p class="eyebrow" data-slash>Гостиная</p><h2 class="display chapter-title" id="living-title" data-heading><span>Место</span><span>для всех</span></h2></div>
@@ -143,6 +209,8 @@
 
     <section class="fireside" id="fireplace" aria-labelledby="fire-title" data-motion-section="fireplace">
       <div class="media fireside-media" data-media data-parallax data-asset="fireplace"><div class="media-reveal"><img src="/off-experience/assets/photos/fireplace-1280.webp" srcset="/off-experience/assets/photos/fireplace-768.webp 768w, /off-experience/assets/photos/fireplace-1280.webp 1280w" sizes="100vw" width="1290" height="1670" loading="lazy" decoding="async" alt="Камин с подсветкой в гостиной"></div></div>
+      <span class="fireside-light" data-motion-background aria-hidden="true"></span>
+      <span class="chapter-seam" data-motion-accent aria-hidden="true"></span>
       <div class="shell fireside-copy">
         <p class="eyebrow" data-slash>У камина</p>
         <h2 class="display chapter-title" id="fire-title" data-heading><span>Вечер</span><span class="accent">потеплее</span></h2>
@@ -172,11 +240,12 @@
       </div>
       <div class="bedroom-grid">
         <a class="photo-link" href="/off-experience/assets/photos/bedroom-1280.webp" data-gallery-open="bedroom" data-pointer aria-label="Увеличить фотографию первой спальни"><div class="media" data-media data-parallax data-asset="bedroom"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-768.webp" srcset="/off-experience/assets/photos/bedroom-400.webp 400w, /off-experience/assets/photos/bedroom-768.webp 768w, /off-experience/assets/photos/bedroom-1280.webp 1280w" sizes="(max-width: 700px) 60vw, 48vw" width="1290" height="1662" loading="lazy" decoding="async" alt="Спальня с двуспальной кроватью и двумя светильниками"></div></div><span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span></a>
-        <a class="photo-link" href="/off-experience/assets/photos/bedroom-two-1280.webp" data-gallery-open="bedroom-two" data-pointer aria-label="Увеличить фотографию второй спальни"><div class="media photo-bevel" data-media="shutters" data-parallax data-asset="bedroom-two"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-two-768.webp" srcset="/off-experience/assets/photos/bedroom-two-400.webp 400w, /off-experience/assets/photos/bedroom-two-768.webp 768w" sizes="(max-width: 700px) 40vw, 34vw" width="1290" height="1661" loading="lazy" decoding="async" alt="Вторая спальня у окна"></div></div><span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span></a>
+        <a class="photo-link" href="/off-experience/assets/photos/bedroom-two-1280.webp" data-gallery-open="bedroom-two" data-pointer aria-label="Увеличить фотографию второй спальни"><div class="media photo-bevel" data-media="shutters" data-motion-secondary data-parallax data-asset="bedroom-two"><div class="media-reveal"><img src="/off-experience/assets/photos/bedroom-two-768.webp" srcset="/off-experience/assets/photos/bedroom-two-400.webp 400w, /off-experience/assets/photos/bedroom-two-768.webp 768w" sizes="(max-width: 700px) 40vw, 34vw" width="1290" height="1661" loading="lazy" decoding="async" alt="Вторая спальня у окна"></div></div><span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span></a>
       </div>
     </section>
 
     <section class="garden" id="garden" aria-labelledby="garden-title" data-motion-section="outdoors">
+      <span class="chapter-seam" data-motion-accent aria-hidden="true"></span>
       <div class="shell chapter">
         <figure class="chapter-figure">
           <div class="media photo-slice" data-media data-parallax data-asset="garden"><div class="media-reveal"><img src="/off-experience/assets/photos/garden-768.webp" srcset="/off-experience/assets/photos/garden-400.webp 400w, /off-experience/assets/photos/garden-768.webp 768w, /off-experience/assets/photos/garden-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 58vw" width="1290" height="1676" loading="lazy" decoding="async" alt="Беседка с крышей и дорожка в саду"></div></div>
@@ -193,7 +262,7 @@
     <section class="shell gallery" id="gallery" tabindex="-1" aria-labelledby="gallery-title" data-motion-section="gallery">
       <div class="wide-heading gallery-heading">
         <div><p class="eyebrow" data-slash>Изнутри и снаружи</p><h2 class="display chapter-title" id="gallery-title" data-heading><span>Галерея</span></h2></div>
-        <div class="gallery-tabs" data-gallery-tabs aria-label="Категории фотографий" hidden>
+        <div class="gallery-tabs" data-gallery-tabs data-motion-controls aria-label="Категории фотографий" hidden>
           <button type="button" data-category="all" aria-pressed="true">Все</button>
           <button type="button" data-category="house" aria-pressed="false">Дом и двор</button>
           <button type="button" data-category="common" aria-pressed="false">Общие зоны</button>
@@ -207,7 +276,7 @@
             <div class="media photo-bevel" data-media data-parallax data-asset="facade"><div class="media-reveal" data-gallery-layers><img src="/off-experience/assets/photos/facade-768.webp" srcset="/off-experience/assets/photos/facade-768.webp 768w, /off-experience/assets/photos/facade-1280.webp 1280w" sizes="(max-width: 700px) 100vw, 62vw" width="1290" height="1713" loading="lazy" decoding="async" alt="Дом на Хвойной со стороны сада"></div></div>
             <span class="expand-icon" aria-hidden="true"><svg class="icon"><use href="#expand"/></svg></span>
           </a>
-          <div class="gallery-bar" data-gallery-bar hidden>
+          <div class="gallery-bar" data-gallery-bar data-motion-controls hidden>
             <span data-gallery-caption aria-live="polite">Дом на Хвойной</span>
             <div class="gallery-arrows">
               <button type="button" class="icon-button previous" data-gallery-prev aria-label="Предыдущая фотография"><svg class="icon"><use href="#arrow"/></svg></button>
@@ -226,8 +295,18 @@
         <div class="booking-copy">
           <p class="eyebrow" data-slash>Выходные на Хвойной</p>
           <h2 class="display chapter-title" id="booking-title" data-heading><span>Когда</span><span>встречаемся?</span></h2>
-          <p data-copy>Выберите даты и посмотрите предварительную стоимость проживания.</p>
+          <p data-copy>Выберите даты, чтобы увидеть актуальные тарифы и доплаты за гостей.</p>
           <a class="cta cta-dark" href="<!--CLASSIC_BOOKING_URL-->" data-book><span>Выбрать даты</span><svg class="icon"><use href="#arrow"/></svg></a>
+          <details class="stay-details">
+            <summary>Условия проживания</summary>
+            <dl>
+              <div><dt>Вместимость</dt><dd>До 30 гостей · 13 спальных мест</dd></div>
+              <div><dt>Заезд</dt><dd>с 16:00</dd></div>
+              <div><dt>Выезд</dt><dd>до 12:00</dd></div>
+              <div><dt>Предоплата</dt><dd>10 000 ₽ в счёт аренды</dd></div>
+              <div><dt>Возвратный залог</dt><dd>10 000 ₽ при заселении</dd></div>
+            </dl>
+          </details>
         </div>
         <div class="media booking-photo photo-slice" data-media data-parallax data-asset="entry"><div class="media-reveal"><img src="/off-experience/assets/photos/entry-768.webp" srcset="/off-experience/assets/photos/entry-400.webp 400w, /off-experience/assets/photos/entry-768.webp 768w" sizes="(max-width: 700px) 100vw, 45vw" width="1290" height="1669" loading="lazy" decoding="async" alt="Вход в дом на Хвойной"></div></div>
       </div>
@@ -238,12 +317,27 @@
     <div class="shell">
       <div class="footer-scene">
         <div class="media footer-photo photo-bevel" data-media data-parallax data-asset="facade"><div class="media-reveal"><img src="/off-experience/assets/photos/hero-desktop-900.webp" width="900" height="614" loading="lazy" decoding="async" alt=""></div></div>
-        <div class="footer-message"><span class="brand-mark" aria-hidden="true"></span><p class="display" data-heading><span>Собери</span><span class="accent">своих</span></p></div>
+        <div class="footer-message"><span class="brand-mark" aria-hidden="true"></span><p class="display" data-heading><span>Собери</span><span class="accent">своих</span><span class="footer-place">На Хвойной</span></p></div>
+        <span class="chapter-seam" data-motion-accent aria-hidden="true"></span>
         <a class="back-to-top icon-button" href="#top" aria-label="К началу страницы"><svg class="icon"><use href="#arrow"/></svg></a>
       </div>
+      <div class="footer-information">
+        <address>
+          <span>Екатеринбург, СНТ УКЗ-2</span>
+          <a href="tel:+79881590505">Наталья · +7 988 159-05-05</a>
+          <a href="tel:+79090000194">Артём · +7 909 000-01-94</a>
+        </address>
+        <nav aria-label="Информация о доме">
+          <a href="https://yandex.ru/maps/?rtext=~56.790236,60.768620&amp;rtt=auto">Маршрут в Яндекс Картах</a>
+          <a href="https://ekb.cian.ru/rent/suburban/334393758/">Дом на Циан</a>
+        </nav>
+        <nav aria-label="Бронирование и программа для гостей">
+          <a href="<!--CLASSIC_BOOKING_URL-->" data-book>Выбрать даты</a>
+          <a href="/?view=club">Гостевой кабинет и программа рекомендаций</a>
+        </nav>
+      </div>
       <div class="footer-bar">
-        <span>Дом на Хвойной · Екатеринбург</span>
-        <div><a href="#about">О доме</a><a href="#gallery">Галерея</a><a href="<!--CLASSIC_BOOKING_URL-->" data-book>Выбрать даты</a></div>
+        <span>Собери своих · На Хвойной</span>
         <a class="studio-link" data-owner href="/?view=admin">Кабинет владельца <svg class="icon"><use href="#arrow"/></svg></a>
       </div>
     </div>
@@ -292,11 +386,20 @@
       </div>
       <div class="calendar-week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
       <div class="calendar-grid" data-calendar aria-label="Даты"></div>
+      <ul class="calendar-legend" aria-label="Обозначения календаря">
+        <li><span class="calendar-key free" aria-hidden="true"></span>Свободно</li>
+        <li><span class="calendar-key occupied" aria-hidden="true">×</span>Ночь занята</li>
+        <li><span class="calendar-key selected" aria-hidden="true"></span>Заезд / выезд</li>
+        <li><span class="calendar-key range" aria-hidden="true"></span>Выбранные ночи</li>
+        <li><span class="calendar-key past" aria-hidden="true">–</span>Прошло</li>
+        <li><span class="calendar-key unknown" aria-hidden="true">?</span>Неизвестно</li>
+      </ul>
       <p class="calendar-status" data-calendar-status role="status">Выберите день заезда.</p>
       <div class="calendar-summary">
         <label>Гости <select data-guests aria-label="Количество гостей"></select></label>
-        <div class="calendar-price"><span>Предварительная стоимость</span><strong data-price>—</strong></div>
+        <div class="calendar-price"><span>Итого предварительно</span><strong data-price aria-live="polite">—</strong></div>
       </div>
+      <div class="price-breakdown" data-price-breakdown hidden></div>
       <button class="cta calendar-confirm" type="button" data-book-confirm disabled><span>Продолжить бронирование</span><svg class="icon"><use href="#arrow"/></svg></button>
       </div>
       <button type="button" data-booking-back hidden>← Изменить даты</button>

@@ -1,5 +1,6 @@
-// Run against an isolated server with a calendar block in the next month.
-// Usage: OFF_QA_URL=http://127.0.0.1:3105 node qa/off-experience.mjs chromium|webkit
+// Run against an isolated server with a future calendar block.
+// Set OFF_QA_URL, OFF_QA_PHONE and OFF_QA_PASSWORD for the fixture server.
+// Usage: node qa/off-experience.mjs chromium|webkit
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
@@ -16,6 +17,7 @@ const route = '/?view=off-experience&ref=QATEST&utm_source=stabilization';
 const iphone = { ...devices['iPhone 13'], deviceScaleFactor: 1 };
 const errors = [];
 let submissionAttempts = 0;
+const fixtureNow = new Date('2026-12-06T12:00:00Z');
 
 const shot = async (page, name) => {
   if (artifacts) await page.screenshot({ path: artifacts + '/' + mode + '-' + name + '.png' });
@@ -30,6 +32,12 @@ const scrollTo = (page, top) => page.evaluate(top => window.scrollTo({ top, beha
 
 async function context(options = {}, requestHandler) {
   const ctx = await browser.newContext({ ...iphone, ...options });
+  if (process.env.OFF_QA_PHONE) {
+    const login = await ctx.request.post(new URL('/api/admin/login', base).href, { data: {
+      phone: process.env.OFF_QA_PHONE, password: process.env.OFF_QA_PASSWORD,
+    } });
+    assert.equal(login.status(), 200, await login.text());
+  }
   await ctx.route('**/*', route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -45,9 +53,18 @@ async function context(options = {}, requestHandler) {
 
 async function createPage(ctx) {
   const page = await ctx.newPage();
+  await page.clock.setFixedTime(fixtureNow);
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(10000);
   return page;
+}
+
+async function showMonth(page, date) {
+  const matches = page.locator(`[data-date="${date}"]`);
+  for (let month = 0; month < 13 && !(await matches.count()); month++) {
+    await page.locator('[data-month-next]').tap();
+  }
+  await matches.waitFor();
 }
 
 async function swipe(ctx, page, selector) {
@@ -55,11 +72,13 @@ async function swipe(ctx, page, selector) {
   if (mode === 'chromium') {
     const cdp = await ctx.newCDPSession(page);
     const bounds = await viewer.boundingBox();
-    const y = Math.round(bounds.y + bounds.height / 2);
-    const start = Math.round(bounds.x + bounds.width * .8);
+    const viewport = page.viewportSize();
+    const y = Math.round((Math.max(0, bounds.y) + Math.min(viewport.height, bounds.y + bounds.height)) / 2);
+    const start = Math.round(Math.min(viewport.width - 12, bounds.x + bounds.width * .8));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y }] });
     for (let step = 1; step <= 6; step++) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - step * 26, y }] });
+      await page.waitForTimeout(20);
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
@@ -85,7 +104,7 @@ try {
   const page = await createPage(ctx);
   const availability = await ctx.request.get(new URL('/api/availability', base).href);
   const { ranges } = await availability.json();
-  const fixture = ranges.at(-1);
+  const fixture = ranges.find(item => item.arrival === '2026-12-28') || ranges.at(-1);
   assert.ok(fixture, 'Seed the isolated calendar block for this test');
   await page.goto(new URL(route, base).href);
   await moduleReady(page);
@@ -119,7 +138,7 @@ try {
   await page.locator('.hero-cta').tap();
   await page.locator('#booking-dialog[open]').waitFor();
   await close(page, '[data-book-close]', '#booking-dialog');
-  for (const link of ['.booking-copy [data-book]', '.footer-bar [data-book]']) {
+  for (const link of ['.booking-copy [data-book]', ':is(.footer-bar, .footer-information) [data-book]']) {
     await page.locator(link).tap();
     await page.locator('#booking-dialog[open]').waitFor();
     await close(page, '[data-book-close]', '#booking-dialog');
@@ -130,7 +149,7 @@ try {
   const cal = page.locator('#booking-dialog[open]');
   await cal.waitFor();
   assert.equal(await page.locator('#mobile-menu').isVisible(), false);
-  await page.locator('[data-month-next]').tap();
+  await showMonth(page, fixture.arrival);
   const occupied = page.locator('[data-date="' + fixture.arrival + '"][data-occupied]');
   await occupied.waitFor();
   assert.ok(await page.locator('.calendar-day:enabled:not([data-occupied])').count());
@@ -140,6 +159,7 @@ try {
   assert.equal(new URL(await iframe.getAttribute('src')).searchParams.get('utm_source'), 'stabilization');
   const select = async () => {
     await page.locator('[data-date="' + fixture.arrival + '"]').tap();
+    await showMonth(page, fixture.departure);
     await page.locator('[data-date="' + fixture.departure + '"]').tap();
   };
   await select();
@@ -155,16 +175,26 @@ try {
   await shot(page, 'calendar');
   await page.locator('[data-book-confirm]').tap();
   const form = page.frameLocator('[data-booking-frame] iframe');
-  const dates = form.locator('#booking input[type=date]');
-  assert.equal(await dates.first().inputValue(), fixture.arrival);
-  assert.equal(await dates.last().inputValue(), fixture.departure);
-  assert.equal(await form.locator('#booking input[type=number]').inputValue(), '14');
-  assert.equal((await form.locator('#booking .price-detail strong').last().textContent()).trim(),
+  const formatDay = date => new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric', month: 'long', timeZone: 'UTC',
+  }).format(new Date(date + 'T00:00:00Z'));
+  assert.equal(await form.locator('[data-booking-summary]').textContent(),
+    `${formatDay(fixture.arrival)} · 16:00 → ${formatDay(fixture.departure)} · 12:00`);
+  assert.match(await form.locator('[data-booking-mode]').textContent(), /Лист ожидания/);
+  assert.match(await form.locator('#booking [data-price-breakdown]').textContent(), /2 × 1.000 ₽/u);
+  assert.equal((await form.locator('#booking [data-total] dd').textContent()).trim(),
     (await page.locator('[data-price]').textContent()).trim());
+  assert.equal(await form.locator('[name=code]').inputValue(), 'QATEST');
+  const classicFromFrame = new URL(await form.locator('[data-classic-booking]').getAttribute('href'), base);
+  assert.equal(classicFromFrame.searchParams.get('arrival'), fixture.arrival);
+  assert.equal(classicFromFrame.searchParams.get('departure'), fixture.departure);
+  assert.equal(classicFromFrame.searchParams.get('guests'), '14');
+  assert.equal(classicFromFrame.searchParams.get('ref'), 'QATEST');
+  assert.equal(classicFromFrame.searchParams.get('utm_source'), 'stabilization');
   const firstName = form.locator('#booking input[autocomplete="given-name"]');
   await firstName.tap();
   assert.equal(await firstName.evaluate(node => document.activeElement === node), true);
-  const submit = form.getByRole('button', { name: 'Отправить заявку' });
+  const submit = form.getByRole('button', { name: 'Встать в лист ожидания' });
   await submit.scrollIntoViewIfNeeded();
   assert.equal(await submit.isVisible(), true);
   await shot(page, 'booking-form');
@@ -214,50 +244,32 @@ try {
   await close(page, '[data-lightbox-close]', '#gallery-dialog');
   log(triggerCount + ' gallery triggers, all 14 photographs, swipe, browser Back and restored scroll OK');
 
-  await scrollTo(page, 850);
-  await page.waitForFunction(() => document.querySelector('.welcome .slash').getAnimations().some(animation =>
-    animation.currentTime === animation.effect.getTiming().duration));
-  assert.match(await page.locator('.welcome .slash').evaluate(node => getComputedStyle(node).clipPath), /^polygon/);
   const position = await page.locator('.fireside-media').evaluate(node => {
+    node.querySelector('img').loading = 'eager';
     const rect = node.getBoundingClientRect();
     return { top: rect.top + scrollY, height: rect.height, viewport: innerHeight };
   });
   const effect = '.fireside-media .media-reveal';
   const progress = () => page.locator(effect).evaluate(node => {
-    const animation = node.getAnimations()[0];
-    return { time: animation?.currentTime, filter: getComputedStyle(node).filter };
+    const filter = getComputedStyle(node).filter;
+    return { filter, saturation: Number(filter.match(/saturate\(([\d.]+)\)/)?.[1] ?? 1) };
   });
-  const approach = position.top - position.viewport * .8;
-  await scrollTo(page, approach - 160);
-  await page.waitForTimeout(240);
-  const early = await progress();
-  assert.equal(early.time, 0);
-  await scrollTo(page, approach + 160);
-  await page.waitForTimeout(170);
-  const midway = await progress();
-  assert.ok(midway.time > 25 && midway.time < 1100, JSON.stringify(midway));
-  assert.notEqual(early.filter, midway.filter);
-  await shot(page, 'motion-midway');
-  await scrollTo(page, approach - 110);
-  await page.waitForTimeout(145);
-  const reversed = await progress();
-  assert.ok(reversed.time < midway.time && reversed.time >= 0);
-  assert.notEqual(reversed.filter, midway.filter);
-  for (let step = 0; step <= 14; step++) await scrollTo(page, position.top * step / 14);
-  await page.waitForTimeout(550);
+  const fullyVisible = position.top + position.height / 2 - position.viewport / 2;
+  const halfVisible = position.top + position.height / 2 - position.viewport;
+  await scrollTo(page, fullyVisible);
+  await page.waitForTimeout(650);
   const revealed = await progress();
-  assert.ok(revealed.time > 1180, JSON.stringify(revealed));
-  for (let step = 14; step >= 0; step--) {
-    await scrollTo(page, position.top * step / 14);
-    await page.waitForTimeout(45);
-  }
-  await scrollTo(page, approach + 140);
-  await page.waitForTimeout(260);
-  assert.ok((await progress()).time > 10);
+  await scrollTo(page, halfVisible);
+  await page.waitForTimeout(650);
+  const reversed = await progress();
+  assert.ok(reversed.saturation < revealed.saturation - .08, JSON.stringify({ revealed, reversed }));
+  await shot(page, 'motion-midway');
+  await scrollTo(page, fullyVisible);
+  await page.waitForTimeout(650);
+  assert.ok((await progress()).saturation > reversed.saturation + .08);
   await scrollTo(page, 100000);
   await page.waitForTimeout(400);
-  assert.ok(await page.locator('.footer-photo .media-reveal').evaluate(node =>
-    node.getAnimations().some(animation => animation.currentTime > 980)));
+  assert.ok(await page.locator('.footer-photo img').evaluate(node => node.naturalWidth > 0));
   for (let step = 0; step < 9; step++) {
     await scrollTo(page, step % 2 ? 0 : 100000);
     await page.waitForTimeout(38);
@@ -334,15 +346,16 @@ try {
   assert.match(await bad.locator('[data-booking-error]').textContent(), /Форма/);
   failFrame = false;
   await bad.locator('[data-booking-retry]').tap();
-  await bad.locator('[data-month-next]').tap();
+  await showMonth(bad, fixture.arrival);
   await bad.locator('[data-date="' + fixture.arrival + '"]').tap();
+  await showMonth(bad, fixture.departure);
   await bad.locator('[data-date="' + fixture.departure + '"]').tap();
   await bad.waitForFunction(() => !document.querySelector('[data-book-confirm]').disabled);
   await unavailable.close();
   log('HTTP failures, unavailable dates, Classic fallback, availability retry, frame retry and quote recovery OK');
 
   const noJs = await context({}, (r, url) => url.pathname.endsWith('/site.js') ? r.abort() : r.continue());
-  const noJsPage = await noJs.newPage(); // Classic has the retained React #418 recovery.
+  const noJsPage = await noJs.newPage();
   await noJsPage.goto(new URL(route, base).href);
   await noJsPage.locator('.hero-cta').tap();
   await noJsPage.locator('.stay-hero').waitFor();

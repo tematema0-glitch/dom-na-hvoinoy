@@ -1,6 +1,8 @@
 import express from 'express';
 import { handlePricingAction } from './pricing-updates.js';
-import { newTheme, preserveClassicView, readMotion, readTheme, registerAppearanceRoutes, renderBookingView, renderNewTheme } from './site-appearance.js';
+import { bookingMode, bookingReferral, calculateBookingPrice, readBookingPricing } from './booking-pricing.js';
+import { BOOKING_MAX_NIGHTS, BOOKING_VERSION } from './public/off-experience/js/booking-contract.js';
+import { newTheme, preserveClassicView, readAppearance, readMotionPreview, registerAppearanceRoutes, renderBookingView, renderNewTheme, renderPreviewLogin } from './site-appearance.js';
 import { DEFAULT_SNOWFALL_SETTINGS, normalizeSnowfallSettings } from './public/snowfall-config.js';
 import { saveBirthdayRecord, deleteBirthdayRecord } from './birthday-clients.js';
 import { applyAvailabilityChange } from './calendar-availability.js';
@@ -128,8 +130,6 @@ async function memberAccount(member){
  const today=new Date().toISOString().slice(0,10);
  return {loggedIn:true,member:{id:member.id,name:member.name,phone:member.phone,code:member.code,balance:balance.rows[0].balance},bookings:bookings.rows,invitedGuests:invited.rows.map(guest=>({...guest,statusLabel:guest.status==='request'?'Бронь создана':guest.status==='waitlist'?'Лист ожидания':guest.status==='confirmed'?(guest.arrival>today?'Ожидание заезда':'Бронирование подтверждено'):guest.status==='completed'?(guest.earned_points>0?'Баллы начислены':'Заезд состоялся'):'Бронь отменена'}))};
 }
-async function pricing(queryable=pool){ const r=await queryable.query("SELECT value FROM settings WHERE key='pricing'"); return r.rows[0]?.value || {weekday:23000,friday:30000,saturday:34000,dates:{}}; }
-function stayPrice(a,b,g,p,firstReferral=false){ let total=0; for(let d=new Date(a+'T00:00:00Z'),end=new Date(b+'T00:00:00Z');d<end;d.setUTCDate(d.getUTCDate()+1)){ const ds=d.toISOString().slice(0,10); const dow=d.getUTCDay(); let base=Number(p.dates?.[ds] ?? (dow===5?p.friday:dow===6?p.saturday:p.weekday)); total += base + Math.max(0,Number(g)-12)*1000 - (firstReferral?2000:0); } return Math.max(0,total); }
 async function balances(){ const q=await pool.query(`SELECT m.id, COALESCE(SUM(CASE WHEN l.kind='earned' THEN l.points WHEN l.kind IN ('deducted','reserved','spent') THEN -l.points WHEN l.kind='release' THEN l.points ELSE 0 END),0)::int balance FROM members m LEFT JOIN point_ledger l ON l.member_id=m.id GROUP BY m.id`); return Object.fromEntries(q.rows.map(x=>[x.id,x.balance])); }
 async function invitedGuests(memberId){const q=await pool.query(`SELECT name,COUNT(*) FILTER(WHERE status<>'cancelled' AND archived=false)::int stays,COUNT(*) FILTER(WHERE status='completed' AND archived=false)::int completed_stays,COALESCE(SUM(nights) FILTER(WHERE status='completed' AND archived=false),0)::int completed_nights FROM bookings WHERE referrer=$1 GROUP BY name ORDER BY name`,[memberId]);return q.rows;}
 
@@ -251,7 +251,27 @@ app.post('/api/admin/snowfall',async(req,res)=>{
   return res.status(503).json({error:'Не удалось сохранить снегопад. Настройки не изменены.'});
  }
 });
-app.get('/api/pricing', async(req,res)=>res.json(await pricing()));
+app.get('/api/pricing', async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ try { return res.json(await readBookingPricing(pool)); }
+ catch (error) {
+  if (!error.pricingUnavailable) throw error;
+  console.error('Booking pricing is not configured');
+  return res.status(503).json({error:'Цены пока недоступны',code:'PRICING_UNCONFIGURED'});
+ }
+});
+app.post('/api/booking-quote',async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ const {version,revision,selection}=req.body||{};
+ const {arrival,departure,guests}=selection||{};
+ const count=nights(arrival,departure);
+ if(version!==BOOKING_VERSION||!Number.isSafeInteger(revision)||revision<0||count<1||count>BOOKING_MAX_NIGHTS||!Number.isInteger(guests)||guests<1||guests>30){
+  return res.status(400).json({error:'Проверьте даты и число гостей'});
+ }
+ const [prices,mode]=await Promise.all([readBookingPricing(pool),bookingMode(pool,arrival,departure)]);
+ const breakdown=calculateBookingPrice(arrival,departure,guests,prices);
+ res.json({version,revision,selection:{arrival,departure,guests},ready:true,mode,breakdown});
+});
 app.get('/api/availability', async(req,res)=>{ const q=await pool.query(`SELECT arrival::text,departure::text FROM calendar_blocks UNION SELECT arrival::text,departure::text FROM bookings WHERE archived=false AND status IN ('confirmed','completed') AND dates_released=false UNION SELECT date::text AS arrival,(date+1)::text AS departure FROM rewards WHERE kind='stay' AND status IN ('approved','issued') AND date IS NOT NULL UNION SELECT arrival::text,departure::text FROM avito_calendar_blocks ORDER BY arrival`); res.setHeader('Cache-Control','no-store'); res.json({ranges:q.rows}); });
 
 app.post('/api/members',async(req,res)=>{
@@ -294,15 +314,14 @@ app.post('/api/bookings',async(req,res)=>{
    if(old.rowCount) throw Object.assign(new Error('Эта заявка уже отправлена'),{status:409});
    bookingAttempt=reserveBookingPhoneAttempt(ph);
    if(bookingAttempt.retryAfter)throw Object.assign(new Error('Слишком много заявок. Попробуйте немного позже.'),{status:429,retryAfter:bookingAttempt.retryAfter});
-   const occupied=await client.query(`SELECT 1 FROM calendar_blocks WHERE arrival<$2 AND departure>$1 UNION ALL SELECT 1 FROM bookings WHERE archived=false AND status IN ('confirmed','completed') AND dates_released=false AND arrival<$2 AND departure>$1 UNION ALL SELECT 1 FROM rewards WHERE kind='stay' AND status IN ('approved','issued') AND date >= $1 AND date < $2 UNION ALL SELECT 1 FROM avito_calendar_blocks WHERE arrival<$2 AND departure>$1 LIMIT 1`,[arrival,departure]);
-   const previous=await client.query("SELECT EXISTS(SELECT 1 FROM bookings WHERE phone=$1 AND status IN ('confirmed','completed')) AS has_previous,(SELECT referrer FROM bookings WHERE phone=$1 AND status IN ('confirmed','completed') AND referrer IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS referrer",[ph]);
-   let ref=previous.rows[0].referrer,first=false;
-   if(!ref&&code){const result=await client.query('SELECT id,phone FROM members WHERE code=$1',[String(code).trim().toUpperCase()]);const member=result.rows[0];if(member&&member.phone!==ph)ref=member.id;}
-   first=!previous.rows[0].has_previous&&!!ref;
-   const prices=await pricing(client),nn=nights(arrival,departure),total=stayPrice(arrival,departure,guests,prices,first),bid=id(),status=occupied.rowCount?'waitlist':'request';
+   const status=await bookingMode(client,arrival,departure);
+   const {referrer:ref,firstReferral}=await bookingReferral(client,ph,code);
+   const prices=await readBookingPricing(client);
+   const breakdown=calculateBookingPrice(arrival,departure,guests,prices,firstReferral);
+   const {nights:nn,total}=breakdown,bid=id();
    const created=await client.query('INSERT INTO bookings(id,name,phone,arrival,departure,guests,nights,total,referrer,status,request_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,name,phone,arrival::text,departure::text,guests,total,status',[bid,name,ph,arrival,departure,guests,nn,total,ref,status,key]);
    await client.query('INSERT INTO telegram_outbox(booking_id,payload) VALUES($1,$2)',[bid,{type:'booking',id:bid,name,phone:ph,arrival,departure,guests,total,status}]);
-   return created.rows[0];
+   return {...created.rows[0],breakdown};
   });
  }catch(error){
   bookingAttempt?.rollback?.();
@@ -536,33 +555,40 @@ registerAppearanceRoutes(app,pool,requireAdmin);
 // Protected API prepared for a future ChatGPT/MCP connector.
 app.get('/admin-api/health',(req,res)=>{if(!requireAdmin(req,res))return;res.json({ok:true,service:'dom-na-hvoinoy'});});
 
-app.use((error,req,res,next)=>{
- if(res.headersSent)return next(error);
- const connectionError=error.code?.startsWith('08')||['ECONNREFUSED','ECONNRESET','ETIMEDOUT','57P01'].includes(error.code);
- const status=error.status||(error.code==='23505'?409:connectionError?503:500);
- console.error('Request failed',req.method,req.path,error.code||error.name);
- const message=status===503?'Database is unavailable':status===409?'Conflict':status<500?(error.message||'Invalid request'):'Internal server error';
- res.status(status).json({error:message,...(error.retryAfter?{retryAfter:error.retryAfter}:{})});
-});
 app.get('/',async(req,res,next)=>{try{
- let html=await readFile(path.join(__dirname,'public','index.html'),'utf8');
+ const started=performance.now();
  const companionView=req.query.view==='booking';
  const offPreview=req.query.view==='off-experience';
+ const studioPreview=offPreview&&req.query.studio==='1';
  res.setHeader('Cache-Control','no-store');
- if(!preserveClassicView(req)){
-  const theme=offPreview?newTheme:await readTheme(pool).catch(error=>{
+ if(offPreview){
+  res.setHeader('X-Robots-Tag','noindex, nofollow');
+  res.setHeader('Content-Security-Policy',"frame-ancestors 'self'");
+  if(!isAdmin(req))return res.status(401).type('html').send(renderPreviewLogin());
+ }
+ const classicHtml=readFile(path.join(__dirname,'public','index.html'),'utf8');
+ const appearanceStarted=performance.now();
+ const appearancePromise=offPreview
+  ? readMotionPreview(pool,studioPreview).then(motion=>({theme:newTheme,motion})).catch(error=>{
+   console.error('Motion preview preferences unavailable, using defaults',error.code||error.name);
+   return {theme:newTheme};
+  })
+  : preserveClassicView(req) ? Promise.resolve(null) : readAppearance(pool).catch(error=>{
    console.error('Site appearance unavailable, serving classic',error.code||error.name);
+   return null;
   });
-  if(theme===newTheme){
-   try{
-    const motion=await readMotion(pool).catch(error=>{
-     console.error('Motion preferences unavailable, using defaults',error.code||error.name);
-    });
-    if(offPreview)res.setHeader('X-Robots-Tag','noindex, nofollow');
-    return res.type('html').send(await renderNewTheme(html,{requestUrl:req.originalUrl,motion,preview:offPreview}));
-   }
-   catch(error){console.error('New appearance unavailable, serving classic',error.code||error.name);}
+ const [html,appearance]=await Promise.all([classicHtml,appearancePromise.then(value=>({
+  value,ms:performance.now()-appearanceStarted
+ }))]);
+ let body=html;
+ const setTiming=()=>res.setHeader('Server-Timing',`appearance;dur=${appearance.ms.toFixed(1)}, app;dur=${(performance.now()-started).toFixed(1)}`);
+ if(appearance.value?.theme===newTheme){
+  try{
+   body=await renderNewTheme(html,{requestUrl:req.originalUrl,motion:appearance.value.motion,preview:offPreview});
+   setTiming();
+   return res.type('html').send(body);
   }
+  catch(error){console.error('New appearance unavailable, serving classic',error.code||error.name);}
  }
  if(companionView){
   res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -574,11 +600,9 @@ app.get('/',async(req,res,next)=>{try{
  // Keep the canonical metadata and structured data from the maintained HTML file.
  // Replacing them here previously discarded SEO updates at request time.
  const styles=['<link rel="stylesheet" href="/booking-payment-info.css">'].filter(style=>!html.includes(style)).join('');
- if(styles)html=html.replace(/<\/head>/i,`${styles}</head>`);
- const scripts=['<script type="module" src="/house-gallery.js"></script>','<script type="module" src="/guest-cabinet.js"></script>','<script type="module" src="/admin-enhancements.js"></script>','<script type="module" src="/admin-price-calendar.js"></script>','<script type="module" src="/admin-availability-calendar.js"></script>','<script type="module" src="/admin-income-dashboard.js"></script>','<script type="module" src="/admin-birthdays.js"></script>','<script type="module" src="/snowfall.js"></script>','<script type="module" src="/admin-snowfall.js"></script>','<script type="module" src="/booking-payment-info.js"></script>','<script defer src="/seo-analytics.js"></script>'].filter(script=>!html.includes(script)).join('');
- html=html.replace(/<\/body>/i,`${scripts}<script type="module" src="/admin-site-appearance.js"></script></body>`);
- res.setHeader('Cache-Control','no-store');
- res.type('html').send(html);
+ if(styles)body=body.replace(/<\/head>/i,`${styles}</head>`);
+ setTiming();
+ res.type('html').send(body);
 }catch(error){next(error);}});
 const publicDir=path.join(__dirname,'public');
 app.use('/_next/static',express.static(path.join(publicDir,'_next','static'),{
@@ -605,12 +629,24 @@ app.use((req,res)=>{
  res.setHeader('Cache-Control','no-store');
  res.sendFile(path.join(publicDir,'index.html'));
 });
+app.use((error,req,res,next)=>{
+ if(res.headersSent)return next(error);
+ const connectionError=error.code?.startsWith('08')||['ECONNREFUSED','ECONNRESET','ETIMEDOUT','57P01'].includes(error.code);
+ const status=error.status||(error.code==='23505'?409:connectionError?503:500);
+ console.error('Request failed',req.method,req.path,error.code||error.name);
+ const message=status===503?'Сервис временно недоступен. Попробуйте позже.':status===409?'Conflict':status<500?(error.message||'Invalid request'):'Internal server error';
+ res.setHeader('Cache-Control','no-store');
+ res.status(status).json({error:message,...(error.retryAfter?{retryAfter:error.retryAfter}:{})});
+});
 async function startServer(){
  if(pool){
   const schema=await readFile(path.join(__dirname,'schema.sql'),'utf8');
   await pool.query(schema);
  }
- app.listen(PORT,'0.0.0.0',()=>console.log(`dom-na-hvoinoy listening on ${PORT}`));
+ await new Promise((resolve,reject)=>{
+  app.listen(PORT,'0.0.0.0',error=>error?reject(error):resolve());
+ });
+ console.log(`dom-na-hvoinoy listening on ${PORT}`);
  if(pool){
   // Notify Yandex when published HTML/sitemap content changes; first visit
   // may return 202 while IndexNow checks the public verification key.
@@ -627,6 +663,6 @@ async function startServer(){
  }
 }
 startServer().catch(error=>{
- console.error('Database schema initialization failed:', error.code || error.name, error.message);
+ console.error('Server startup failed:', error.code || error.name, error.message);
  process.exit(1);
 });
