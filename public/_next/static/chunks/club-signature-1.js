@@ -16,23 +16,23 @@ import{n as e,r as t}from"./rolldown-runtime-C60lm6uB.js";import{i as n,n as r,r
     margin-right: ${s}px ${r};
     `,n===`padding`&&`padding-right: ${s}px ${r};`].filter(Boolean).join(``)}
   }
-  
+
   .${Kn} {
     right: ${s}px ${r};
   }
-  
+
   .${qn} {
     margin-right: ${s}px ${r};
   }
-  
+
   .${Kn} .${Kn} {
     right: 0 ${r};
   }
-  
+
   .${qn} .${qn} {
     margin-right: 0 ${r};
   }
-  
+
   body[${xr}] {
     ${Yn}: ${s}px;
   }

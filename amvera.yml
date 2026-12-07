@@ -4,6 +4,16 @@ meta:
     name: npm
     version: 20
 
+build:
+  artifacts:
+    "*.js": /
+    package.json: /
+    package-lock.json: /
+    schema.sql: /
+    public: /
+    themes: /
+    node_modules: /
+
 run:
   command: npm run start
   containerPort: 3000
