@@ -6,7 +6,7 @@ import { newTheme, preserveClassicView, readAppearance, readMotionPreview, regis
 import { DEFAULT_SNOWFALL_SETTINGS, normalizeSnowfallSettings } from './public/snowfall-config.js';
 import { saveBirthdayRecord, deleteBirthdayRecord } from './birthday-clients.js';
 import { applyAvailabilityChange } from './calendar-availability.js';
-import { notifyYandexOnSeoChange } from './indexnow-seo.js';
+import { INDEXNOW_HOME, notifyYandexOnSeoChange } from './indexnow-seo.js';
 import { syncAvitoCalendar, AVITO_POLL_MS } from './avito-ical.js';
 import pg from 'pg';
 import { readFile } from 'fs/promises';
@@ -36,14 +36,18 @@ const loginAttempts = new Map();
 const bookingPhoneAttempts = new Map();
 const mailNotifications = createMailNotificationService();
 const bookingPhoneAttemptWindow = 60 * 60 * 1000;
+const canonicalSite = new URL(INDEXNOW_HOME);
 const json = express.json({ limit: '256kb' });
 app.use(json);
 app.use((req,res,next)=>{
- const hostname=req.hostname.toLowerCase().replace(/\.$/,'');
- if(['www.собери-своих.рф','www.xn----9sbekpc0bfogg5c.xn--p1ai'].includes(hostname)&&['GET','HEAD'].includes(req.method)){
-  return res.redirect(301,`https://собери-своих.рф${req.originalUrl}`);
+ const hostname=req.hostname?.toLowerCase().replace(/\.$/,'');
+ const www=hostname===`www.${canonicalSite.hostname}` || hostname==='www.собери-своих.рф';
+ const indexAlias=/^\/index(?:\.html)?\/?$/i.test(req.path);
+ if((www || indexAlias) && ['GET','HEAD'].includes(req.method)){
+  const target=indexAlias ? '/'+req.originalUrl.slice(req.path.length) : req.originalUrl;
+  return res.redirect(301,www ? canonicalSite.origin+target : target);
  }
- if(/^\/(?:api|admin-api)(?:\/|$)/.test(req.path)||/^\/(?:admin|healthz|health|healthcheck)(?:\/|$)/.test(req.path)){
+ if(/^\/(?:api|admin-api|admin|healthz|health|healthcheck)(?:\/|$)/i.test(req.path)){
   res.setHeader('X-Robots-Tag','noindex, nofollow');
  }
  next();
@@ -133,7 +137,7 @@ async function memberAccount(member){
 async function balances(){ const q=await pool.query(`SELECT m.id, COALESCE(SUM(CASE WHEN l.kind='earned' THEN l.points WHEN l.kind IN ('deducted','reserved','spent') THEN -l.points WHEN l.kind='release' THEN l.points ELSE 0 END),0)::int balance FROM members m LEFT JOIN point_ledger l ON l.member_id=m.id GROUP BY m.id`); return Object.fromEntries(q.rows.map(x=>[x.id,x.balance])); }
 async function invitedGuests(memberId){const q=await pool.query(`SELECT name,COUNT(*) FILTER(WHERE status<>'cancelled' AND archived=false)::int stays,COUNT(*) FILTER(WHERE status='completed' AND archived=false)::int completed_stays,COALESCE(SUM(nights) FILTER(WHERE status='completed' AND archived=false),0)::int completed_nights FROM bookings WHERE referrer=$1 GROUP BY name ORDER BY name`,[memberId]);return q.rows;}
 
-app.get('/healthz',async(req,res)=>{if(!pool)return res.json({ok:true,database:'not_configured'});try{await pool.query('SELECT 1');res.json({ok:true,database:'available'});}catch{res.status(503).json({ok:false,database:'unavailable'});}});
+app.get(['/healthz','/health','/healthcheck'],async(req,res)=>{if(!pool)return res.json({ok:true,database:'not_configured'});try{await pool.query('SELECT 1');res.json({ok:true,database:'available'});}catch{res.status(503).json({ok:false,database:'unavailable'});}});
 app.use('/api',(req,res,next)=>{if(['/admin/login','/admin/logout','/telegram/webhook','/me','/mail'].includes(req.path))return next();if(!pool)return res.status(503).json({error:'Database is not configured'});next();});
 
 app.get('/api/me',async(req,res)=>{
@@ -555,14 +559,17 @@ registerAppearanceRoutes(app,pool,requireAdmin);
 // Protected API prepared for a future ChatGPT/MCP connector.
 app.get('/admin-api/health',(req,res)=>{if(!requireAdmin(req,res))return;res.json({ok:true,service:'dom-na-hvoinoy'});});
 
-app.get('/',async(req,res,next)=>{try{
+app.get(['/','/friends'],async(req,res,next)=>{try{
  const started=performance.now();
- const companionView=req.query.view==='booking';
- const offPreview=req.query.view==='off-experience';
- const studioPreview=offPreview&&req.query.studio==='1';
+ const query=req.query;
+ const companionView=query.view==='booking';
+ const offPreview=query.view==='off-experience';
+ const studioPreview=offPreview&&query.studio==='1';
+ const legacyFriends=req.path!=='/';
+ const excludeFromSearch=legacyFriends || ['view','studio','book','arrival','departure','guests'].some(key=>Object.hasOwn(query,key));
  res.setHeader('Cache-Control','no-store');
+ if(excludeFromSearch)res.setHeader('X-Robots-Tag','noindex, nofollow');
  if(offPreview){
-  res.setHeader('X-Robots-Tag','noindex, nofollow');
   res.setHeader('Content-Security-Policy',"frame-ancestors 'self'");
   if(!isAdmin(req))return res.status(401).type('html').send(renderPreviewLogin());
  }
@@ -573,13 +580,14 @@ app.get('/',async(req,res,next)=>{try{
    console.error('Motion preview preferences unavailable, using defaults',error.code||error.name);
    return {theme:newTheme};
   })
-  : preserveClassicView(req) ? Promise.resolve(null) : readAppearance(pool).catch(error=>{
+  : (legacyFriends || preserveClassicView(req)) ? Promise.resolve(null) : readAppearance(pool).catch(error=>{
    console.error('Site appearance unavailable, serving classic',error.code||error.name);
    return null;
   });
- const [html,appearance]=await Promise.all([classicHtml,appearancePromise.then(value=>({
+ const [template,appearance]=await Promise.all([classicHtml,appearancePromise.then(value=>({
   value,ms:performance.now()-appearanceStarted
  }))]);
+ const html=excludeFromSearch ? template.replace(/<meta name="robots"[^>]*>/i,'<meta name="robots" content="noindex, nofollow">') : template;
  let body=html;
  const setTiming=()=>res.setHeader('Server-Timing',`appearance;dur=${appearance.ms.toFixed(1)}, app;dur=${(performance.now()-started).toFixed(1)}`);
  if(appearance.value?.theme===newTheme){
@@ -591,11 +599,8 @@ app.get('/',async(req,res,next)=>{try{
   catch(error){console.error('New appearance unavailable, serving classic',error.code||error.name);}
  }
  if(companionView){
-  res.setHeader('X-Robots-Tag','noindex, nofollow');
   try{return res.type('html').send(renderBookingView(html,req.originalUrl));}
   catch(error){console.error('Embedded booking form unavailable',error.code||error.name);}
- }else if(req.query.view==='classic'){
-  res.setHeader('X-Robots-Tag','noindex, nofollow');
  }
  // Keep the canonical metadata and structured data from the maintained HTML file.
  // Replacing them here previously discarded SEO updates at request time.
@@ -611,7 +616,8 @@ app.use('/_next/static',express.static(path.join(publicDir,'_next','static'),{
  index:false
 }));
 app.use(express.static(publicDir,{
- extensions:['html'],
+ index:false,
+ redirect:false,
  setHeaders(res,filePath){
   if(filePath.includes(path.sep+'off-experience'+path.sep) && /\.(?:js|css)$/i.test(filePath)){
    res.setHeader('Cache-Control','public, no-cache');
@@ -624,10 +630,8 @@ app.use((req,res)=>{
  if(/^\/(api|admin-api)(\/|$)/.test(req.path))return res.status(404).json({error:'Not found'});
  if(req.path.startsWith('/_next/static/')||req.path.startsWith('/cdn-cgi/')||/\.[a-z0-9]{2,8}$/i.test(req.path)){
   console.warn('Static asset not found:',req.path);
-  return res.status(404).set('Cache-Control','no-store').type('text/plain').send('Not found');
  }
- res.setHeader('Cache-Control','no-store');
- res.sendFile(path.join(publicDir,'index.html'));
+ res.status(404).set('Cache-Control','no-store').type('text/plain').send('Not found');
 });
 app.use((error,req,res,next)=>{
  if(res.headersSent)return next(error);

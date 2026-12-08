@@ -1,10 +1,14 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Allow: /api/pricing$
+Allow: /api/availability$
 Disallow: /admin-api/
-Disallow: /admin
+Disallow: /admin$
+Disallow: /admin/
 Disallow: /healthz
 Disallow: /health
 Disallow: /healthcheck
 
-Sitemap: https://собери-своих.рф/sitemap.xml
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid&gclid
+Sitemap: https://xn----9sbekpc0bfogg5c.xn--p1ai/sitemap.xml

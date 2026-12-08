@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { get as httpGet } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { INDEXNOW_HOME } from '../indexnow-seo.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 
@@ -64,4 +66,57 @@ test('static assets remain correctly served on repeated visits',async t=>{
  const spa=await fetch(base+'/friends');
  assert.equal(spa.status,200);
  assert.match(spa.headers.get('content-type')||'',/text\/html/);
+
+ await t.test('server and hydration data describe the same public page',async()=>{
+  const head=body.split('</head>')[0];
+  const title=head.match(/<title>([^<]+)<\/title>/)[1];
+  const description=head.match(/<meta name="description" content="([^"]+)"/)[1];
+  const payloads=[...body.matchAll(/\.rsc\.push\(("(?:\\.|[^"\\])*")\)<\/script>/g)]
+   .map(match=>JSON.parse(match[1]));
+  const metadata=payloads.find(payload=>payload.includes('"name":"description"'));
+  assert.ok(metadata?.includes('"children":'+JSON.stringify(title)));
+  assert.ok(metadata.includes('"content":'+JSON.stringify(description)));
+  assert.equal(head.match(/rel="canonical" href="([^"]+)"/)[1],INDEXNOW_HOME);
+  assert.equal(page.headers.get('x-robots-tag'),null);
+  const referral=await fetch(base+'/?utm_source=maps&ref=FRIEND');
+  assert.equal(referral.status,200);
+  assert.equal(referral.headers.get('x-robots-tag'),null);
+  assert.equal(await referral.text(),body);
+ });
+
+ await t.test('only public landing URLs are candidates for the search index',async()=>{
+  for(const path of ['/friends','/?view=admin','/?view=club','/?view=classic','/?view=booking','/?book=1','/?arrival=2026-12-30&guests=15']){
+   const response=await fetch(base+path);
+   assert.equal(response.status,200,path);
+   assert.match(response.headers.get('x-robots-tag')||'',/noindex/,path);
+   assert.match(await response.text(),/<meta name="robots" content="noindex, nofollow">/,path);
+  }
+  const preview=await fetch(base+'/?view=off-experience');
+  assert.equal(preview.status,401);
+  assert.match(preview.headers.get('x-robots-tag')||'',/noindex/);
+  for(const path of ['/unknown-search-page','/unknown/subpage/','/gallery/']){
+   const response=await fetch(base+path);
+   assert.equal(response.status,404,path);
+   assert.doesNotMatch(await response.text(),/<title>/,path);
+  }
+ });
+
+ await t.test('homepage aliases preserve query strings on GET and HEAD',async()=>{
+  const query='?view=classic&ref=DOM%2B1&utm_source=maps';
+  for(const method of ['GET','HEAD']){
+   for(const path of ['/index','/index.html','/index.html/']){
+    const response=await fetch(base+path+query,{method,redirect:'manual'});
+    assert.equal(response.status,301,path);
+    assert.equal(response.headers.get('location'),'/'+query,path);
+   }
+  }
+  const www='www.'+new URL(INDEXNOW_HOME).hostname;
+  for(const [path,target] of [['/index.html','/'],['/robots.txt','/robots.txt']]){
+   const response=await new Promise((resolve,reject)=>{
+    httpGet(base+path+query,{headers:{Host:www}},res=>{res.resume();resolve(res);}).on('error',reject);
+   });
+   assert.equal(response.statusCode,301);
+   assert.equal(response.headers.location,new URL(target+query,INDEXNOW_HOME).href);
+  }
+ });
 });
