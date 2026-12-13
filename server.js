@@ -41,7 +41,7 @@ const canonicalSite = new URL(INDEXNOW_HOME);
 const json = express.json({ limit: '256kb' });
 app.use(cadPath, boilerRoomStudio({
  pool, requireAdmin, canonicalOrigin:canonicalSite.origin,
- assetDirectory:path.resolve(process.env.BRS_ASSET_DIR || '/data/boiler-room-studio/current')
+ assetDirectory:path.resolve(process.env.BRS_ASSET_DIR || path.join(__dirname,'studio-dist'))
 }));
 app.use(json);
 app.use((req,res,next)=>{

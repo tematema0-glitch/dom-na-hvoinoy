@@ -3,10 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test test/*.test.js",
+    "build:cad": "npm ci --prefix tools/boiler-room-studio --include=dev --no-audit && npm --prefix tools/boiler-room-studio run build:amvera"
   },
   "dependencies": {
     "express": "^5.1.0",

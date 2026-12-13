@@ -1,0 +1,54 @@
+.cad-distance-layer,.cad-distance-layer>svg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.cad-distance-layer svg g{color:#426bbb}
+.cad-distance-layer line,.cad-distance-layer path{stroke:currentColor;stroke-width:1.15;stroke-dasharray:4 3;fill:none}
+.cad-distance-layer circle{fill:currentColor}
+.cad-distance-layer .cad-guide{color:#ae6c21}
+.cad-distance-layer .cad-pinned{color:#228279}
+.cad-distance-layer .cad-distance{display:inline-flex;align-items:center;justify-content:center;position:absolute;transform:translate(-50%,-50%);white-space:nowrap;max-width:calc(100% - 18px);padding:3px 7px;border:1px solid var(--blue-edge);border-radius:6px;background:var(--surface);color:var(--blue);font-size:.72rem;font-weight:620;line-height:1.4;box-shadow:0 1px 4px #19346115;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.cad-distance-layer button.cad-distance,.scene .cad-toggle-dims,.scene .cad-distance-input{pointer-events:auto;touch-action:manipulation}
+.cad-distance-layer button.cad-distance:hover,.cad-distance-layer button.cad-distance:focus-visible,.scene .cad-toggle-dims:hover,.scene .cad-toggle-dims[aria-pressed=true]{background:var(--blue-bg);border-color:var(--blue)}
+.scene .cad-toggle-dims{position:absolute;bottom:16px;left:16px;border:1px solid var(--edge-strong);border-radius:8px;padding:6px 10px;background:var(--surface);font-weight:600;color:var(--secondary);font-size:.75rem}
+.cad-distance-input{position:absolute;width:204px;transform:translate(-50%,-50%);background:var(--surface);padding:10px;border:1px solid var(--blue-edge);border-radius:10px;box-shadow:var(--shadow);display:grid;gap:4px;grid-template-columns:1fr 38px 38px;z-index:5}
+.cad-distance-input label{grid-column:1/-1;font-size:.78rem;font-weight:650}
+.cad-distance-input input{width:100%;min-width:0;min-height:38px;border-radius:6px;font-size:1rem;border:1px solid var(--edge);background:var(--panel);padding:4px 7px;color:var(--text)}
+.cad-distance-input button,.cad-placement button{display:inline-flex;align-items:center;justify-content:center;border-radius:7px;color:var(--secondary);background:var(--tool);padding:6px 8px}
+.cad-distance-input button[type=submit],.cad-placement button:last-child{color:white;background:#245ad3}
+.cad-placement{display:flex;align-items:center;flex-direction:column;gap:5px;position:absolute;bottom:64px;left:50%;transform:translateX(-50%);pointer-events:none;padding:7px 10px;border:1px solid var(--blue-edge);border-radius:10px;background:var(--surface);box-shadow:var(--shadow);font-weight:560;max-width:calc(100% - 26px);width:max-content;font-size:.77rem;line-height:1.45;text-align:center;color:var(--secondary)}
+.cad-placement.has-warning{color:var(--danger)}
+.cad-placement>div{display:flex;align-items:center;gap:4px;justify-content:center;pointer-events:auto}
+.cad-placement button{min-height:34px;font-size:inherit;font-weight:630}
+.cad-placement button[aria-pressed=true]{background:var(--blue-bg);color:var(--blue)}
+@media(max-width:900px),(pointer:coarse){
+  .cad-distance-layer button.cad-distance{min-height:30px;overflow:visible;line-height:1.25}
+  .cad-distance-layer button.cad-distance:before{content:'';position:absolute;inset:-7px 0}
+  .scene .cad-toggle-dims{min-height:44px;left:9px;bottom:72px}
+  .scene .cad-distance-input{grid-template-columns:1fr 44px 44px}
+  .scene .cad-distance-input button,.scene .cad-placement button{min-width:44px;min-height:44px}
+  .scene .cad-placement{bottom:70px;padding:6px;font-size:.72rem}
+  .scene .cad-placement button{padding:5px 7px}
+}
+.scene .cad-navigation{position:absolute;top:70px;right:18px;width:90px;height:94px;pointer-events:none}
+.cad-cube{width:48px;height:48px;transform-style:preserve-3d;position:absolute;top:16px;left:17px;pointer-events:none}
+.cad-cube button{position:absolute;inset:0;box-sizing:border-box;border-radius:3px;border:1px solid #9dadc3;color:#385069;background:#dce5f0;box-shadow:inset 0 1px 2px #fff9;backface-visibility:hidden;pointer-events:auto;text-align:center;line-height:1;font-size:.58rem;font-weight:740;padding:0}
+.cad-cube button[data-view=top]{transform:rotateX(90deg) translateZ(24px);background:#f8fbff}
+.cad-cube button[data-view=front]{transform:translateZ(24px)}
+.cad-cube button[data-view=right]{transform:rotateY(90deg) translateZ(24px);background:#c3d2e6}
+.cad-cube button[data-view=left]{transform:rotateY(-90deg) translateZ(24px);background:#c3d2e6}
+.cad-cube button[data-view=back]{transform:rotateY(180deg) translateZ(24px)}
+.cad-cube button:hover,.cad-cube button:focus-visible{background:#c8dcff;color:#195cd7}
+.cad-home{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:30px;height:30px;background:var(--surface);border-radius:7px;border:1px solid var(--edge-strong);color:var(--muted);pointer-events:auto}
+.cad-home:hover{color:var(--blue)}
+@media(min-width:901px){.scene .cad-toggle-dims{left:82px;bottom:20px}}
+@media(max-width:900px),(pointer:coarse){
+  .scene .cad-navigation{top:51px;right:8px}
+  .scene .cad-home{width:34px;height:34px;right:1px;bottom:-8px}
+  .cad-home:before{content:'';position:absolute;inset:-5px}
+}
+@media(max-height:510px){.scene .cad-navigation{display:none}}
+.cad-distance-layer .cad-extensions {stroke-width:.8;opacity:.62}
+.cad-distance-layer button.cad-pinned,.cad-distance-layer button.cad-guide {pointer-events:auto;color:var(--text);border-color:#729eaa}
+.cad-distance-layer button.cad-pinned:hover,.cad-distance-layer button.cad-guide:hover {border-color:#3559ca}
+@media (pointer:coarse){.cad-distance-layer button.cad-pinned,.cad-distance-layer button.cad-guide{min-height:44px}}
+.cad-distance-layer button.cad-pinned,.cad-distance-layer button.cad-guide{touch-action:none;cursor:grab}
+.cad-distance-layer button.cad-pinned:active,.cad-distance-layer button.cad-guide:active{cursor:grabbing}
+.cad-distance-layer .cad-line-hit{stroke:transparent;stroke-width:20;stroke-dasharray:none;pointer-events:stroke;touch-action:none;cursor:move}

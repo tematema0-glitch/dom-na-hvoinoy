@@ -1,0 +1,48 @@
+import { type Project,type Unit,type Vec,unitBounds,inRoom } from './model'
+import { cadWalls } from './cadPlacement'
+import { moveEquipment } from './routeEdits'
+import { syncParallelRoutes } from './parallelLinks'
+
+export function applyConstraints(p:Project){
+  const walls=cadWalls(p.room)
+  for(const u of p.units){
+    const lock=u.wallLock
+    if(!lock)continue
+    const wall=walls[lock.wall]
+    if(!wall)return 'Стена привязки удалена. Снимите фиксацию в свойствах оборудования.'
+    const gap=Math.min(...unitBounds(u).corners.map(c=>wall.inward[0]*(c[0]-wall.a[0])+wall.inward[2]*(c[2]-wall.a[2])))
+    if(Math.abs(gap-lock.gap)<.02)continue
+    const at=u.at.map((v,i)=>v+(lock.gap-gap)*wall.inward[i]) as Vec
+    const lockedPipe=p.pipes.some(l=>(l.start?.unit===u.id||l.end?.unit===u.id)&&p.layers.some(k=>k.id===l.layer&&k.locked))
+    if(u.locked||u.groupId||lockedPipe||unitBounds({...u,at}).corners.some(v=>!inRoom(p.room,v[0],v[2])))
+      return 'Конфликт фиксации у стены '+(lock.wall+1)+' · '+u.item.name+'. Снимите блокировку, группировку или привязку.'
+    const moved=moveEquipment(p,[u.id],{id:u.id,at,angle:u.angle},false)
+    p.units=moved.units;p.pipes=moved.pipes
+  }
+  syncParallelRoutes(p)
+}
+
+export function selectionFor(p:Project,id:string,selected:string[]){
+  const ids=new Set(selected.includes(id)?selected:[id])
+  const groups=new Set(p.units.filter(u=>ids.has(u.id)&&u.groupId).map(u=>u.groupId))
+  return p.units.filter(u=>ids.has(u.id)||u.groupId&&groups.has(u.groupId))
+}
+
+export function positionRow(p:Project,units:Unit[],base:Unit,method:string,axis:0|2,gap:number){
+  const sorted=units.slice().sort((a,b)=>a.at[axis]-b.at[axis])
+  const spans=sorted.map(u=>{const b=unitBounds(u);return b.hi[axis]-b.lo[axis]})
+  const low=unitBounds(sorted[0]).lo[axis],high=unitBounds(sorted.at(-1)!).hi[axis]
+  const free=high-low-spans.reduce((s,v)=>s+v,0)
+  const step=method==='equal'?free/(sorted.length-1):gap
+  let edge=method==='symmetric'?((axis===0?p.room.width:p.room.depth)-spans.reduce((s,v)=>s+v,0)-step*(units.length-1))/2:low
+  let out=p
+  for(const [i,u] of sorted.entries()){
+    const at=[...u.at] as Vec
+    if(method==='center')at[axis]=base.at[axis]
+    else if(method==='top')at[1]=base.at[1]+base.item.size[1]-u.item.size[1]
+    else if(method==='bottom')at[1]=base.at[1]
+    else {at[axis]=edge+spans[i]/2;edge+=spans[i]+step}
+    if(at.some((v,j)=>v!==u.at[j]))out=moveEquipment(out,[u.id],{id:u.id,at,angle:u.angle},false)
+  }
+  return out
+}

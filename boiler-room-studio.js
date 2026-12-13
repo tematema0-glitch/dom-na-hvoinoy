@@ -74,10 +74,12 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   res.json({ready:true});
  });
 
- router.get('/api/workspace', async (_req, res) => {
+ router.get('/api/workspace', async (req, res) => {
   if (!pool) return unavailable(res);
   await ensureSchema();
-  const result = await pool.query('SELECT revision, archive, updated_at AS "updatedAt" FROM boiler_cad_workspace WHERE id = 1');
+  const since=typeof req.query.revision==='string' && /^\d{1,10}$/.test(req.query.revision)?Number(req.query.revision):null;
+  if(since!==null && since>2147483647)return res.status(400).json({error:'Некорректная версия'});
+  const result = await pool.query('SELECT revision, CASE WHEN revision = $1 THEN NULL ELSE archive END AS archive, updated_at AS "updatedAt" FROM boiler_cad_workspace WHERE id = 1',[since]);
   return res.json(result.rows[0] ?? {revision:0, archive:null});
  });
 
@@ -88,7 +90,7 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   next();
  }, express.json({limit:maxBytes, inflate:false}), async (req, res) => {
   const {revision, archive} = req.body ?? {};
-  if (!Number.isSafeInteger(revision) || revision < 0 || !validArchive(archive)) {
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision > 2147483646 || !validArchive(archive)) {
    return res.status(400).json({error:'Некорректный архив или версия проекта'});
   }
   await ensureSchema();

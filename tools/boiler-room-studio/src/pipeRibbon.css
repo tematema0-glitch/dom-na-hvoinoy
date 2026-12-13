@@ -1,0 +1,73 @@
+.studio2 .ribbon-routing,
+.studio2 .routing-fields {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  min-width: 0;
+}
+.studio2 .ribbon-routing select {
+  color: var(--text);
+  background: var(--tool);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  min-width: 0;
+  min-height: 34px;
+  padding-inline: 6px;
+  font-size: .8rem;
+}
+.studio2 .ribbon-routing select:first-child {
+  max-width: 37%;
+  font-weight: 650;
+  color: var(--blue);
+}
+.studio2 .ribbon-routing > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.studio2 .ribbon-routing span,
+.studio2 .routing-notice {
+  color: var(--secondary);
+  font-size: .76rem;
+}
+.studio2 .routing-notice {
+  padding-bottom: 6px;
+}
+.studio2 .routing-fields .field {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.studio2 .routing-fields {
+  align-items: end;
+}
+.studio2 .viewport:has(.ribbon-routing) .live-pipe {
+  bottom: 178px;
+}
+@media (max-width: 900px) {
+  .studio2 .pipe-ribbon {
+    max-height: min(52dvh, 100% - 12px);
+    overflow-y: auto;
+  }
+  .studio2 .pipe-ribbon button,
+  .studio2 .pipe-ribbon select,
+  .studio2 .pipe-ribbon input,
+  .studio2 .pipe-ribbon .icon-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .studio2 .pipe-ribbon .ribbon-sub {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .studio2 .pipe-ribbon .ribbon-sub .quick-select {
+    flex: 1 1 66px;
+    min-width: 52px;
+  }
+  .studio2 .pipe-ribbon .ribbon-sub .quick-select select {
+    width: 100%;
+  }
+  .studio2 .pipe-ribbon .ribbon-gap {display: none}
+  .studio2 .viewport:has(.ribbon-routing) .live-pipe {bottom: 188px}
+}

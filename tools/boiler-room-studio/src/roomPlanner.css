@@ -1,0 +1,53 @@
+.room-planner-launch {padding:12px 14px 0}
+.room-planner-launch .primary {width:100%;min-height:44px}
+.modal:has(.room-planner) {width:min(1050px,calc(100% - 22px))}
+.modal:has(.room-planner) .modal-content {padding:0}
+.room-planner {display:grid;grid-template-columns:minmax(0,1fr) 296px;min-width:0;font-size:.875rem}
+.room-planner .room-tools {min-width:0;display:flex;gap:3px;grid-column:1/-1;padding:7px 12px;overflow:auto;border-bottom:1px solid var(--edge)}
+.room-planner .room-tools button {display:flex;align-items:center;gap:6px;padding:9px 13px;min-height:42px;border-radius:7px;white-space:nowrap;color:var(--secondary);font-weight:600}
+.room-planner .room-tools button[aria-pressed=true] {background:var(--blue-bg);color:var(--blue)}
+.room-plan-canvas {display:flex;flex-direction:column;background:var(--base);min-width:0}
+.room-plan-canvas svg {width:100%;flex:1;min-height:300px;height:min(53dvh,510px);max-height:55dvh;touch-action:none;user-select:none;-webkit-user-select:none;font-size:13px;font-weight:600}
+.room-plan-canvas svg text {paint-order:stroke;stroke:var(--base);stroke-width:3.5px;stroke-linejoin:round;fill:var(--secondary);pointer-events:none}
+.room-plan-canvas svg .room-hit {stroke:transparent;stroke-width:30;cursor:pointer;fill:none}
+.room-plan-canvas svg .room-pin {cursor:grab;stroke-width:2;stroke:var(--blue);fill:var(--surface)}
+.room-plan-canvas svg [data-active] {fill:var(--blue);stroke:var(--surface)}
+.room-plan-canvas svg .room-roof-label {stroke-width:4px;fill:var(--blue);font-weight:700}
+.room-plan-stats {display:flex;gap:7px 17px;flex-wrap:wrap;align-items:center;padding:12px 16px;background:var(--surface);color:var(--secondary);border-top:1px solid var(--edge);font-variant-numeric:tabular-nums}
+.room-plan-stats strong {color:var(--text)}
+.room-plan-sidebar {min-width:0;border-left:1px solid var(--edge);padding:15px;max-height:calc(58dvh + 40px);min-height:260px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
+.room-plan-sidebar .field, .room-plan-sidebar .paired {margin:0}
+.room-plan-sidebar > * {flex-shrink:0;min-width:0}
+.room-plan-sidebar .subtle,.room-plan-sidebar .primary {min-height:40px;justify-content:center;white-space:normal}
+.room-plan-sidebar .subtle {font-size:.82rem}
+.room-plan-sidebar h3 {font-size:.95rem;font-weight:650}
+.room-plan-sidebar .hint {margin:0;line-height:1.5}
+.room-plan-sidebar .paired {display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.room-plan-sidebar .paired button {height:100%}
+.room-plan-sidebar .room-control {display:flex;align-items:center;gap:8px;color:var(--secondary);font-size:.8rem;cursor:pointer;min-height:28px}
+.room-plan-sidebar .room-control input {flex:none}
+.room-plan-sidebar .room-divider {height:1px;background:var(--edge)}
+.room-plan-sidebar .room-stop {display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end}
+.room-plan-sidebar .room-stop .icon-btn {align-self:end;min-width:32px}
+.room-plan-sidebar .room-stop strong {font-size:.8rem;color:var(--muted);margin:auto 0 9px}
+.room-plan-sidebar .room-stop label input {font-size:.82rem}
+.room-plan-sidebar .room-stop .field > span:first-child {white-space:nowrap;font-size:.76rem}
+.room-plan-message {flex:1;align-self:center;font-size:.82rem;color:var(--secondary);line-height:1.35;min-width:165px}
+.room-plan-message.is-error {color:var(--danger)}
+@media (max-width:780px) {
+  .modal:has(.room-planner) {width:calc(100% - 12px)}
+  .room-planner {grid-template-columns:minmax(0,1fr)}
+  .room-planner .room-tools {padding:5px 7px}
+  .room-planner .room-tools button {padding-inline:10px;min-height:44px}
+  .room-plan-canvas svg {min-height:180px;height:34dvh;max-height:370px;flex:0 0 auto;font-size:21px}
+  .room-plan-canvas svg .room-hit {stroke-width:64}
+  .room-plan-canvas svg g[data-room-hit] > circle:first-child {r:40px}
+  .room-plan-canvas svg .room-pin {stroke-width:3px}
+  .room-plan-stats {font-size:.79rem;padding:8px 12px;gap:6px 14px}
+  .room-plan-sidebar {border:0;max-height:none;overflow:visible;min-height:0;padding:12px;gap:10px}
+  .room-plan-sidebar .subtle,.room-plan-sidebar .primary,.room-plan-sidebar .field input,.room-plan-sidebar .field select,.room-plan-sidebar .room-stop .icon-btn {min-height:44px}
+  .room-plan-sidebar .room-stop .icon-btn {min-width:44px}
+  .modal:has(.room-planner) .modal-footer {padding:8px;gap:7px}
+  .room-plan-message {font-size:.76rem}
+  .room-plan-message:not(.is-error) {display:none}
+}

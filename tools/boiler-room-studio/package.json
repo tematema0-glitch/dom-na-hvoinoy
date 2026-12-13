@@ -1,0 +1,34 @@
+{
+  "name": "boiler-room-studio",
+  "version": "3.3.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
+    "build:amvera": "tsc --noEmit && node scripts/build-amvera.mjs ../../studio-dist",
+    "check": "tsc --noEmit",
+    "develop": "vite --host 0.0.0.0",
+    "test": "node scripts/test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "fflate": "^0.8.2",
+    "jspdf": "^3.0.4",
+    "lucide-react": "^0.468.0",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "svg2pdf.js": "^2.9.0",
+    "three": "^0.179.1",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.179.0",
+    "fake-indexeddb": "^6.2.8",
+    "typescript": "^5.8.3",
+    "vite": "^7.1.0"
+  }
+}

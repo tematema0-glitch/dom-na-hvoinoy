@@ -5,6 +5,7 @@ meta:
     version: 20
 
 build:
+  additionalCommands: npm run build:cad
   artifacts:
     "*.js": /
     package.json: /
@@ -12,6 +13,7 @@ build:
     schema.sql: /
     public: /
     themes: /
+    studio-dist: /
     node_modules: /
 
 run:

@@ -1,2 +1,6 @@
-/source/
+node_modules/
+dist/
+
+/dist-amvera/
+
 /dist/
