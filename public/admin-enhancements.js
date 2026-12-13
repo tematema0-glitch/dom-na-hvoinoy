@@ -31,6 +31,7 @@ function installStyles() {
     .admin-enhancement-toggle{display:inline-flex;align-items:center;max-width:100%;margin-inline-start:.65em;padding:.3em .65em;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:.72em;line-height:1.25;white-space:normal;vertical-align:middle;cursor:pointer}
     .manual-blocks-toggle{margin:12px 0 0}
     .telegram-reconnect-button{padding:.65em 1em;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+    .boiler-room-studio-link{display:inline-flex;align-items:center;gap:.45em;min-height:44px;text-decoration:none}
     .telegram-webhook-info{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
     .mail-notification-status{margin:0}
     @media(max-width:600px){.admin-enhancement-toggle{margin-inline-start:.35em}.manual-blocks-toggle{display:flex;margin-inline-start:0}}
@@ -218,7 +219,42 @@ function updateManualBlocks(calendar) {
   list.hidden = collapsed;
 }
 
+let studioAvailability;
+
+function updateBoilerRoomStudio() {
+  const section = document.querySelector('.telegram-settings');
+  const actions = section?.querySelector('.actions');
+  if (!actions || actions.querySelector('[data-boiler-room-studio]')) return;
+
+  studioAvailability ??= fetch('/admin/boiler-room-studio/api/ready', { credentials: 'same-origin' })
+    .then(response => response.ok).catch(() => false);
+  void studioAvailability.then(ready => {
+    if (!ready || !actions.isConnected || actions.querySelector('[data-boiler-room-studio]')) return;
+    const link = document.createElement('a');
+    link.dataset.boilerRoomStudio = '';
+    link.className = 'telegram-reconnect-button boiler-room-studio-link';
+    link.href = '/admin/boiler-room-studio/';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const ns = 'http://www.w3.org/2000/svg';
+    const cube = document.createElementNS(ns, 'svg');
+    cube.setAttribute('viewBox', '0 0 24 24');
+    cube.setAttribute('width', '18');
+    cube.setAttribute('height', '18');
+    cube.setAttribute('aria-hidden', 'true');
+    const edges = document.createElementNS(ns, 'path');
+    edges.setAttribute('d', 'M12 3 21 8v8l-9 5-9-5V8l9-5Zm0 9 9-4m-9 4L3 8m9 4v9');
+    edges.setAttribute('fill', 'none');
+    edges.setAttribute('stroke', 'currentColor');
+    edges.setAttribute('stroke-width', '1.6');
+    cube.append(edges);
+    link.append(cube, document.createTextNode('3D-редактор котельной'));
+    actions.append(link);
+  });
+}
+
 function update() {
+  updateBoilerRoomStudio();
   updateTelegramSettings();
   updateMailSettings();
   const memberSection = document.querySelector('.member-section');

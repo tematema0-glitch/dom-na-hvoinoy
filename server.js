@@ -1,4 +1,5 @@
 import express from 'express';
+import { boilerRoomStudio, cadPath } from './boiler-room-studio.js';
 import { handlePricingAction } from './pricing-updates.js';
 import { bookingMode, bookingReferral, calculateBookingPrice, readBookingPricing } from './booking-pricing.js';
 import { BOOKING_MAX_NIGHTS, BOOKING_VERSION } from './public/off-experience/js/booking-contract.js';
@@ -38,6 +39,10 @@ const mailNotifications = createMailNotificationService();
 const bookingPhoneAttemptWindow = 60 * 60 * 1000;
 const canonicalSite = new URL(INDEXNOW_HOME);
 const json = express.json({ limit: '256kb' });
+app.use(cadPath, boilerRoomStudio({
+ pool, requireAdmin, canonicalOrigin:canonicalSite.origin,
+ assetDirectory:path.resolve(process.env.BRS_ASSET_DIR || '/data/boiler-room-studio/current')
+}));
 app.use(json);
 app.use((req,res,next)=>{
  const hostname=req.hostname?.toLowerCase().replace(/\.$/,'');
