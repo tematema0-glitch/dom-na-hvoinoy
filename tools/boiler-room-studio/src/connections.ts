@@ -1,0 +1,55 @@
+import { type Pipe, type Port, pressSystem } from './model'
+
+export const connectionTypes = [
+  'Пресс', 'Резьба внутренняя', 'Резьба наружная', 'Накидная гайка', 'Американка', 'Фланец',
+  'Сварка', 'Компрессия', 'Аксиальное', 'Пайка', 'Евроконус', 'Быстроразъёмное',
+  'Раструб', 'Подключение насоса', 'Произвольное', 'Свободный',
+]
+type PortMatch = {
+  status:'direct'|'adapter'|'unknown'|'blocked'
+  kind?:'thread'|'union'|'reducer'
+  reason:string
+}
+
+export const standardPress = (pipe:Pipe) => pipe.material === 'Нержавеющая сталь' && pipe.joint === 'Пресс'
+const generic = (s?:string) => (s ?? '').toLowerCase().trim().replace(/ё/g, 'е')
+export function threadNominal(pin:Port) {
+  const size = pin.thread?.trim()
+  if (!size) return
+  const side = generic(pin.type)
+  const type = side.includes('внутр') ? 'резьба наружная' : side.includes('наруж') ? 'резьба внутренняя' : side
+  return [type, pin.threadStandard?.trim(), size].filter(Boolean).join(' ')
+}
+
+export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
+  if (pin.status === 'unused' || pin.status === 'reserve') {
+    return {status:'blocked', reason:'Сделайте патрубок рабочим перед подключением'}
+  }
+  if (!(pin.diameter > 0) || !(diameter > 0)) return {status:'blocked', reason:'Задайте наружные диаметры обоих соединений'}
+  const type = generic(pin.type)
+  const joint = generic(pipe.joint)
+  const series = pin.connectionSystem || pin.system
+  if (pin.service && ['supply','return','cold','hot','gas','circ','drain','sewer'].includes(pin.service) && pin.service !== pipe.layer) {
+    return {status:'blocked', reason:'Назначение патрубка отличается от системы трассы. Проверьте слой и назначение'}
+  }
+  if (type.includes('резь')) {
+    if (joint.includes('резь') && type === joint) return {status:'blocked',reason:'Обе резьбы одного исполнения. Нужна муфта или ниппель'}
+    return {status:'adapter',kind:'thread',reason:threadNominal(pin) ?? 'Уточните тип и размер ответной резьбы'}
+  }
+  if (/американ|гайк|разъем|евроконус|подключение насоса/.test(type)) {
+    return {status:'adapter',kind:'union',reason:'Требуется ответная часть соединения «'+pin.type+'»'}
+  }
+  if (!type || type === 'произвольное' || type === 'свободный') {
+    return {status:'unknown',reason:'Задайте тип патрубка и размеры ответной части'}
+  }
+  if (type !== joint) return {status:'blocked',reason:'Соединения «'+pin.type+'» и «'+pipe.joint+'» требуют отдельного переходника'}
+  if (series && series !== pressSystem(pipe)) return {status:'blocked',reason:'Разные серии соединений. Проверьте технический паспорт переходника'}
+  if (diameter !== pin.diameter) return {status:'adapter',kind:'reducer',reason:'Нужен переход между диаметрами'}
+  if (['пресс','аксиальное','компрессия','фланец'].includes(joint) && !series) {
+    return {status:'unknown',reason:'Совпадают диаметры. Уточните серию соединения и ответную часть'}
+  }
+  if (joint === 'фланец' && (!pin.dn || !pipe.dn || pin.dn !== pipe.dn)) {
+    return {status:'blocked',reason:'Проверьте DN и исполнение обоих фланцев'}
+  }
+  return {status:'direct',reason:'Согласованы тип соединения и наружный диаметр'}
+}

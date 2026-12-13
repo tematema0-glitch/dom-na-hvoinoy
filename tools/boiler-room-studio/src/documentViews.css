@@ -1,0 +1,26 @@
+.doc-downloads {display:flex;gap:6px;flex-wrap:wrap}
+.document-page .supplier-cell {min-width:158px}
+.document-page .supplier-cell summary {cursor:pointer;color:var(--blue);padding:8px 0}
+.document-page .supplier-cell .field {width:230px;margin-bottom:6px}
+.document-page .drawing-scroll {overflow:auto;max-height:calc(100dvh - 215px);min-height:240px}
+.document-page .drawing-scroll svg {display:block;max-height:none}
+.document-page .drawing-scroll .mark {cursor:crosshair}
+.document-page .doc-controls button[aria-pressed=true] {color:var(--blue);border-color:var(--blue)}
+.document-page .section-slider {flex:1;min-width:145px;accent-color:var(--blue);height:38px}
+.document-page .scheme-sheet {overflow:auto;max-height:70dvh}
+.document-page .scheme-sheet [data-node] {touch-action:none}
+.document-page .scheme-sheet [data-route] {cursor:pointer}
+.document-page .scheme-sheet [data-node]:focus-visible {outline:1px solid var(--blue)}
+@media(max-width:700px){
+  .document-page .doc-head {align-items:flex-start;flex-wrap:wrap}
+  .document-page .doc-head h1 {font-size:1.32rem}
+  .document-page .doc-controls button,.document-page .doc-controls select,
+  .document-page .doc-head button,.document-page .doc-tabs button {min-height:44px}
+  .document-page .doc-controls .field {flex:1;max-width:none;min-width:125px}
+  .document-page .drawing-scroll {min-height:175px;max-height:65dvh}
+  .document-page .scheme-sheet svg {min-width:850px}
+}
+.document-page .scheme-sheet {touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.document-page .scheme-sheet svg {display:block}
+.document-page .scheme-sheet [data-node]:active {cursor:grabbing}
+.document-page .scheme-sheet [data-route]:hover polyline:last-of-type {stroke-width:1.6}

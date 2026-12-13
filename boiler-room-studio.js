@@ -1,0 +1,131 @@
+import express from 'express';
+import { access } from 'node:fs/promises';
+import path from 'node:path';
+
+export const cadPath = '/admin/boiler-room-studio';
+const originHeader = 'x-boiler-room-studio';
+const maxBytes = 32 * 1024 * 1024;
+const stateSql = `
+ CREATE TABLE IF NOT EXISTS boiler_cad_workspace (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  revision integer NOT NULL CHECK (revision > 0),
+  archive jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+ )`;
+
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const records = (value, limit, check) => Array.isArray(value) && value.length <= limit &&
+ value.every(row => object(row) && typeof row.id === 'string' && row.id.length > 0 && row.id.length <= 160 && check(row)) &&
+ new Set(value.map(row => row.id)).size === value.length;
+const project = row => typeof row.name === 'string' && row.name.length <= 1000 && object(row.room) &&
+ Array.isArray(row.units) && Array.isArray(row.pipes) && Number.isFinite(row.updated);
+
+function validArchive(archive) {
+ return object(archive) && Number.isInteger(archive.schemaVersion) && archive.schemaVersion >= 1 &&
+  records(archive.projects, 2000, project) &&
+  records(archive.versions, 10000, row => typeof row.projectId === 'string' && object(row.project) && project(row.project)) &&
+  records(archive.library, 10000, row => typeof row.name === 'string') &&
+  records(archive.templates, 2000, row => typeof row.name === 'string' && object(row.project) && project(row.project)) &&
+  (!archive.installerProfiles || records(archive.installerProfiles, 1000, row => typeof row.name === 'string')) &&
+  (!archive.preferences || object(archive.preferences)) &&
+  (!archive.active || archive.projects.some(row => row.id === archive.active));
+}
+
+function sameOrigin(req, canonicalOrigin) {
+ if (req.get(originHeader) !== '1') return false;
+ const scope = req.get('Sec-Fetch-Site');
+ if (scope && scope !== 'same-origin') return false;
+ const origin = req.get('Origin');
+ if (!origin) return false;
+ if (origin === canonicalOrigin) return true;
+ // Local development over HTTP, using the actual listener host.
+ const host = req.get('Host');
+ return process.env.NODE_ENV !== 'production' && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host ?? '') &&
+  origin === `http://${host}`;
+}
+
+export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonicalOrigin }) {
+ const router = express.Router();
+ const index = path.join(assetDirectory, 'index.html');
+ const unavailable = res => res.status(503).json({error:'Редактор или серверное хранилище недоступны'});
+ let schema;
+ const ensureSchema = () => schema ??= pool.query(stateSql).catch(error => {
+  schema = undefined;
+  throw error;
+ });
+
+ router.use((req, res, next) => {
+  res.set({
+   'Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow, noarchive',
+   'X-Content-Type-Options':'nosniff',
+   'Referrer-Policy':'no-referrer',
+   'Cross-Origin-Resource-Policy':'same-origin',
+   'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+  });
+  res.vary('Cookie');
+  if (requireAdmin(req, res)) next();
+ });
+
+ router.get('/api/ready', async (_req, res) => {
+  if (!pool) return unavailable(res);
+  try { await access(index); } catch { return unavailable(res); }
+  res.json({ready:true});
+ });
+
+ router.get('/api/workspace', async (req, res) => {
+  if (!pool) return unavailable(res);
+  await ensureSchema();
+  const since=typeof req.query.revision==='string' && /^\d{1,10}$/.test(req.query.revision)?Number(req.query.revision):null;
+  if(since!==null && since>2147483647)return res.status(400).json({error:'Некорректная версия'});
+  const result = await pool.query('SELECT revision, CASE WHEN revision = $1 THEN NULL ELSE archive END AS archive, updated_at AS "updatedAt" FROM boiler_cad_workspace WHERE id = 1',[since]);
+  return res.json(result.rows[0] ?? {revision:0, archive:null});
+ });
+
+ router.put('/api/workspace', (req, res, next) => {
+  if (!sameOrigin(req, canonicalOrigin)) return res.status(403).json({error:'Запись разрешена из редактора'});
+  if (!req.is('application/json')) return res.status(415).json({error:'Ожидается JSON'});
+  if (!pool) return unavailable(res);
+  next();
+ }, express.json({limit:maxBytes, inflate:false}), async (req, res) => {
+  const {revision, archive} = req.body ?? {};
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision > 2147483646 || !validArchive(archive)) {
+   return res.status(400).json({error:'Некорректный архив или версия проекта'});
+  }
+  await ensureSchema();
+  // Each branch compares and writes in a single statement. Two clients with the
+  // same base revision cannot overwrite each other's changes.
+  const result = revision === 0 ?
+   await pool.query(`INSERT INTO boiler_cad_workspace(id, revision, archive) VALUES(1, 1, $1::jsonb)
+    ON CONFLICT(id) DO NOTHING RETURNING revision, updated_at AS "updatedAt"`, [JSON.stringify(archive)]) :
+   await pool.query(`UPDATE boiler_cad_workspace SET archive = $1::jsonb, revision = revision + 1, updated_at = now()
+    WHERE id = 1 AND revision = $2 RETURNING revision, updated_at AS "updatedAt"`, [JSON.stringify(archive), revision]);
+  if (!result.rows.length) return res.status(409).json({error:'Архив изменился на другом устройстве'});
+  res.json(result.rows[0]);
+ });
+
+ router.use('/assets', express.static(path.join(assetDirectory, 'assets'), {index:false, fallthrough:false, cacheControl:false, etag:false, lastModified:false}));
+ router.get(['/icon.png','/icon-large.png'], (req,res,next) => {
+  res.sendFile(path.join(assetDirectory, req.path.slice(1)), {cacheControl:false, lastModified:false}, error => {if(error) next(error);});
+ });
+ router.get('/downloads/boiler-room-studio.zip', (_req,res,next) => {
+  res.download(path.join(assetDirectory,'boiler-room-studio.zip'), 'BOILER-ROOM-STUDIO-CAD.zip', {cacheControl:false,lastModified:false}, error => {if(error) next(error);});
+ });
+ router.get('/', async (req, res, next) => {
+  if (req.originalUrl.split('?')[0] === cadPath) return res.redirect(308, cadPath+'/');
+  try { await access(index); } catch { return unavailable(res); }
+  res.sendFile(index, {cacheControl:false,lastModified:false}, error => {if(error) next(error);});
+ });
+ router.use((_req,res) => res.status(404).json({error:'Ресурс редактора не найден'}));
+ router.use((error,_req,res,next) => {
+  if (res.headersSent) return next(error);
+  if (error.status === 413) return res.status(413).json({error:'Архив превышает лимит 32 МБ'});
+  if (error.status === 415) return res.status(415).json({error:'Сжатые запросы записи не поддерживаются'});
+  if (error.status === 400) return res.status(400).json({error:'Некорректный запрос'});
+  if (error.status === 404 || error.code === 'ENOENT') return res.status(404).json({error:'Ресурс редактора не найден'});
+  console.error('Boiler room studio failure', error.code || error.name);
+  return unavailable(res);
+ });
+ return router;
+}

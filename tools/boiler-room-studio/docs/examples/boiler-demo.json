@@ -1,0 +1,3905 @@
+{
+  "id": "70e1fc7c-3898-43a6-9830-6c80d4a03649",
+  "name": "Котельная · Мансарда",
+  "room": {
+    "width": 5600,
+    "depth": 3300,
+    "height": 3450,
+    "thickness": 160,
+    "openings": [
+      {
+        "id": "0cc68871-7eed-4f53-9535-bb248c6ae467",
+        "type": "Окно",
+        "wall": 0,
+        "offset": 3030,
+        "width": 760,
+        "height": 530,
+        "sill": 1960
+      },
+      {
+        "id": "4429acb5-5c47-44da-a948-d6aa8df25de9",
+        "type": "Дверь",
+        "wall": 3,
+        "offset": 1220,
+        "width": 900,
+        "height": 2050,
+        "sill": 0,
+        "swing": "Внутрь, влево"
+      }
+    ],
+    "partitions": [],
+    "outline": [
+      [
+        0,
+        0
+      ],
+      [
+        5600,
+        0
+      ],
+      [
+        5600,
+        2600
+      ],
+      [
+        4900,
+        3300
+      ],
+      [
+        0,
+        3300
+      ]
+    ],
+    "roof": {
+      "kind": "profile",
+      "angle": 0,
+      "stations": [
+        [
+          0,
+          2700
+        ],
+        [
+          0.5,
+          3450
+        ],
+        [
+          1,
+          2700
+        ]
+      ]
+    }
+  },
+  "units": [
+    {
+      "id": "0b9d997b-da29-4cc7-ba26-0d378b29ead5",
+      "item": {
+        "id": "boiler",
+        "name": "Настенный газовый котёл",
+        "group": "Котельное оборудование",
+        "shape": "boiler",
+        "size": [
+          460,
+          695,
+          330
+        ],
+        "color": "#edf0ef",
+        "price": 58500,
+        "ports": [
+          {
+            "name": "Подача отопления",
+            "at": [
+              -155,
+              0,
+              22
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "active"
+          },
+          {
+            "name": "Горячая вода",
+            "at": [
+              -80,
+              0,
+              22
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-1",
+            "status": "reserve"
+          },
+          {
+            "name": "Газ",
+            "at": [
+              0,
+              0,
+              22
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-2",
+            "status": "reserve"
+          },
+          {
+            "name": "Холодная вода",
+            "at": [
+              80,
+              0,
+              22
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-3",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка отопления",
+            "at": [
+              155,
+              0,
+              22
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-4",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "clearance": 450
+      },
+      "at": [
+        835,
+        1730,
+        245
+      ],
+      "angle": 0
+    },
+    {
+      "id": "675c1d2e-fbbf-49cc-97c8-89b22ae42fd8",
+      "item": {
+        "id": "electric",
+        "name": "Электрический котёл",
+        "group": "Котельное оборудование",
+        "shape": "boiler",
+        "size": [
+          385,
+          655,
+          250
+        ],
+        "color": "#dce7e9",
+        "price": 36000,
+        "ports": [
+          {
+            "name": "Подача",
+            "at": [
+              -90,
+              0,
+              24
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба наружная",
+            "id": "feed",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка",
+            "at": [
+              90,
+              0,
+              24
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба наружная",
+            "id": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "clearance": 450
+      },
+      "at": [
+        1500,
+        1810,
+        218
+      ],
+      "angle": 0,
+      "name": "Электрокотёл 25 кВт · учебный"
+    },
+    {
+      "id": "4fcd25cf-e60c-482d-884a-27fc9ed43f1a",
+      "item": {
+        "id": "tank",
+        "name": "Бойлер косвенного нагрева",
+        "group": "Горячее водоснабжение",
+        "shape": "tank",
+        "size": [
+          560,
+          1430,
+          560
+        ],
+        "color": "#dde4e8",
+        "price": 44500,
+        "ports": [
+          {
+            "name": "Змеевик · подача",
+            "at": [
+              280,
+              972.4000000000001,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "coil-1-in",
+            "service": "primary",
+            "status": "active"
+          },
+          {
+            "name": "Змеевик · обратка",
+            "at": [
+              280,
+              486.20000000000005,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "coil-1-out",
+            "service": "primary",
+            "status": "reserve"
+          },
+          {
+            "name": "Горячая вода",
+            "at": [
+              -280,
+              1258.4,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "hot",
+            "service": "hot",
+            "status": "reserve"
+          },
+          {
+            "name": "Холодная вода",
+            "at": [
+              -280,
+              300.3,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "cold",
+            "service": "cold",
+            "status": "reserve"
+          },
+          {
+            "name": "Рециркуляция",
+            "at": [
+              -280,
+              829.4,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "recirculation",
+            "service": "circ",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "boiler-tank",
+          "volume": 150,
+          "orientation": "vertical",
+          "mount": "floor",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 28,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": true,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "coil-1",
+            "name": "Теплообменник 1",
+            "ports": [
+              "coil-1-in",
+              "coil-1-out"
+            ]
+          },
+          {
+            "id": "water",
+            "name": "Бак ГВС",
+            "ports": [
+              "hot",
+              "cold",
+              "recirculation"
+            ]
+          }
+        ]
+      },
+      "at": [
+        445,
+        0,
+        665
+      ],
+      "angle": 0
+    },
+    {
+      "id": "ea549080-b1e8-44a4-8139-26d763501cca",
+      "item": {
+        "id": "separator",
+        "name": "Гидравлический разделитель",
+        "group": "Отопление",
+        "shape": "separator",
+        "size": [
+          215,
+          540,
+          133
+        ],
+        "color": "#272d34",
+        "price": 10500,
+        "ports": [
+          {
+            "name": "Подача вход",
+            "at": [
+              -107.5,
+              421.2,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "primary-in",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка выход",
+            "at": [
+              -107.5,
+              118.8,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "primary-out",
+            "service": "return",
+            "status": "active"
+          },
+          {
+            "name": "Подача выход",
+            "at": [
+              107.5,
+              421.2,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "secondary-out",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка вход",
+            "at": [
+              107.5,
+              118.8,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "secondary-in",
+            "service": "return",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "headers",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "separator",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 28,
+          "secondaryDiameter": 28,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "primary-path",
+            "name": "Камера гидроразделителя",
+            "ports": [
+              "primary-in",
+              "primary-out",
+              "secondary-out",
+              "secondary-in"
+            ]
+          }
+        ]
+      },
+      "at": [
+        1800,
+        840,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+      "item": {
+        "id": "manifold",
+        "name": "Распределительный коллектор",
+        "group": "Отопление",
+        "shape": "manifold",
+        "size": [
+          800,
+          185,
+          135
+        ],
+        "color": "#55626c",
+        "price": 9700,
+        "ports": [
+          {
+            "name": "Подача",
+            "at": [
+              -400,
+              120.25,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "main-flow",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка",
+            "at": [
+              400,
+              59.2,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "main-return",
+            "service": "return",
+            "status": "active"
+          },
+          {
+            "name": "Контур 1 · подача",
+            "at": [
+              -232,
+              185,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-0",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Контур 1 · обратка",
+            "at": [
+              -232,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-0",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 2 · подача",
+            "at": [
+              0,
+              185,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-1",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Контур 2 · обратка",
+            "at": [
+              0,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-1",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 3 · подача",
+            "at": [
+              232,
+              185,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-2",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Контур 3 · обратка",
+            "at": [
+              232,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-2",
+            "service": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "headers",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "manifold",
+          "servo": false,
+          "insulation": true,
+          "spacing": 232,
+          "pumpLength": 130,
+          "diameter": 28,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "top",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow-channel",
+            "name": "Коллектор подачи",
+            "ports": [
+              "main-flow",
+              "flow-0",
+              "flow-1",
+              "flow-2"
+            ]
+          },
+          {
+            "id": "return-channel",
+            "name": "Коллектор обратки",
+            "ports": [
+              "main-return",
+              "return-0",
+              "return-1",
+              "return-2"
+            ]
+          }
+        ]
+      },
+      "at": [
+        2585,
+        780,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "4059ec44-4cb2-4cc6-b46a-cf12a8f9445f",
+      "item": {
+        "id": "group",
+        "name": "Прямая насосная группа",
+        "group": "Отопление",
+        "shape": "group",
+        "size": [
+          190,
+          438,
+          155
+        ],
+        "color": "#232d35",
+        "price": 18500,
+        "ports": [
+          {
+            "name": "Подача вход",
+            "at": [
+              -51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-in",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка выход",
+            "at": [
+              51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-out",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Подача выход",
+            "at": [
+              -51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-out",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка вход",
+            "at": [
+              51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-in",
+            "service": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "group",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 102,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow",
+            "name": "Подача через насос",
+            "ports": [
+              "supply-in",
+              "supply-out"
+            ]
+          },
+          {
+            "id": "return",
+            "name": "Обратный ход",
+            "ports": [
+              "return-in",
+              "return-out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        2404,
+        1280,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "6980dca6-346c-45ce-8e7c-8559516ae1e2",
+      "item": {
+        "id": "mixgroup",
+        "name": "Смесительная насосная группа",
+        "group": "Отопление",
+        "shape": "group",
+        "size": [
+          210,
+          460,
+          165
+        ],
+        "color": "#262c32",
+        "price": 22000,
+        "ports": [
+          {
+            "name": "Подача вход",
+            "at": [
+              -51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-in",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка выход",
+            "at": [
+              51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-out",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Подача выход",
+            "at": [
+              -51,
+              460,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-out",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка вход",
+            "at": [
+              51,
+              460,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-in",
+            "service": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "group",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "3way",
+          "servo": true,
+          "insulation": true,
+          "spacing": 102,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow",
+            "name": "Подача через насос",
+            "ports": [
+              "supply-in",
+              "supply-out"
+            ]
+          },
+          {
+            "id": "return",
+            "name": "Обратный ход",
+            "ports": [
+              "return-in",
+              "return-out"
+            ]
+          },
+          {
+            "id": "mix",
+            "name": "Смесительный клапан",
+            "ports": [
+              "return-in",
+              "supply-out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        2636,
+        1280,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "a2c06c27-405d-4a0b-b182-8b7286ead761",
+      "item": {
+        "id": "group",
+        "name": "Прямая насосная группа",
+        "group": "Отопление",
+        "shape": "group",
+        "size": [
+          190,
+          438,
+          155
+        ],
+        "color": "#232d35",
+        "price": 18500,
+        "ports": [
+          {
+            "name": "Подача вход",
+            "at": [
+              -51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-in",
+            "service": "supply",
+            "status": "active"
+          },
+          {
+            "name": "Обратка выход",
+            "at": [
+              51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-out",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Подача выход",
+            "at": [
+              -51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-out",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка вход",
+            "at": [
+              51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-in",
+            "service": "return",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "group",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 102,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow",
+            "name": "Подача через насос",
+            "ports": [
+              "supply-in",
+              "supply-out"
+            ]
+          },
+          {
+            "id": "return",
+            "name": "Обратный ход",
+            "ports": [
+              "return-in",
+              "return-out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        2868,
+        1280,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "0b365e99-69af-4d15-89f5-eadf5bb45466",
+      "item": {
+        "id": "expansion",
+        "name": "Расширительный бак",
+        "group": "Отопление",
+        "shape": "tank",
+        "size": [
+          370,
+          415,
+          370
+        ],
+        "color": "#b42e33",
+        "price": 6970,
+        "ports": [
+          {
+            "name": "Патрубок бака",
+            "at": [
+              0,
+              0,
+              0
+            ],
+            "diameter": 18,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "vessel",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "vessel",
+          "volume": 18,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 18,
+          "secondaryDiameter": 25,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "bottom",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": []
+      },
+      "at": [
+        1360,
+        780,
+        210
+      ],
+      "angle": 0
+    },
+    {
+      "id": "30277bd0-ff00-4501-b6f3-67c66c420ef2",
+      "item": {
+        "id": "hydro",
+        "name": "Гидроаккумулятор",
+        "group": "Водоподготовка",
+        "shape": "tank",
+        "size": [
+          440,
+          800,
+          440
+        ],
+        "color": "#2960a2",
+        "price": 11500,
+        "ports": [
+          {
+            "name": "Патрубок бака",
+            "at": [
+              220,
+              280,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "vessel",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "vessel",
+          "volume": 50,
+          "orientation": "vertical",
+          "mount": "floor",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 28,
+          "secondaryDiameter": 25,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": []
+      },
+      "at": [
+        865,
+        0,
+        1310
+      ],
+      "angle": 0
+    },
+    {
+      "id": "15549ec3-95fc-4722-be64-d536a0cc9ea8",
+      "item": {
+        "id": "soft",
+        "name": "Колонна умягчения",
+        "group": "Водоподготовка",
+        "shape": "column",
+        "size": [
+          320,
+          1310,
+          320
+        ],
+        "color": "#395d87",
+        "price": 24200,
+        "ports": [
+          {
+            "name": "Вход",
+            "at": [
+              -160,
+              1192.1000000000001,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "in",
+            "service": "cold",
+            "status": "reserve"
+          },
+          {
+            "name": "Выход",
+            "at": [
+              160,
+              1192.1000000000001,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "out",
+            "service": "cold",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "water",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "floor",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "water-path",
+            "name": "Обработка воды",
+            "ports": [
+              "in",
+              "out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        3380,
+        0,
+        645
+      ],
+      "angle": 0
+    },
+    {
+      "id": "12e98816-990c-4c3b-a408-70bc533db88c",
+      "item": {
+        "id": "salt",
+        "name": "Солевой бак",
+        "group": "Водоподготовка",
+        "shape": "tank",
+        "size": [
+          370,
+          780,
+          370
+        ],
+        "color": "#b5c1cb",
+        "price": 6500,
+        "ports": [
+          {
+            "name": "Вход",
+            "at": [
+              -185,
+              390,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          },
+          {
+            "name": "Выход",
+            "at": [
+              185,
+              390,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-1",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        3790,
+        0,
+        675
+      ],
+      "angle": 0
+    },
+    {
+      "id": "3c1c8308-61cf-4c23-9cc3-f8ba313aea76",
+      "item": {
+        "id": "bb20",
+        "name": "Корпус Big Blue 20",
+        "group": "Водоподготовка",
+        "shape": "filter",
+        "size": [
+          190,
+          605,
+          180
+        ],
+        "color": "#2c65ae",
+        "price": 5650,
+        "ports": [
+          {
+            "name": "Вход",
+            "at": [
+              -95,
+              550.5500000000001,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "in",
+            "service": "cold",
+            "status": "active"
+          },
+          {
+            "name": "Выход",
+            "at": [
+              95,
+              550.5500000000001,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "out",
+            "service": "cold",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "water",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "water-path",
+            "name": "Обработка воды",
+            "ports": [
+              "in",
+              "out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        3525,
+        1150,
+        232
+      ],
+      "angle": 0
+    },
+    {
+      "id": "65c7581c-a1d0-4380-85ca-85799d702542",
+      "item": {
+        "id": "uv",
+        "name": "УФ-стерилизатор",
+        "group": "Водоподготовка",
+        "shape": "separator",
+        "size": [
+          155,
+          530,
+          100
+        ],
+        "color": "#a1aeb5",
+        "price": 15800,
+        "ports": [
+          {
+            "name": "Вход",
+            "at": [
+              -77.5,
+              265,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          },
+          {
+            "name": "Выход",
+            "at": [
+              77.5,
+              265,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба",
+            "id": "port-1",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        3140,
+        340,
+        725
+      ],
+      "angle": 0
+    },
+    {
+      "id": "73b4e60d-fda4-4c60-a640-e67f4e20ea0f",
+      "item": {
+        "id": "entry-1",
+        "name": "Горячая вода",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#ed9650",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Горячая вода",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        240,
+        2200,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "4fd7e717-6f86-406b-90a5-52f935849bf9",
+      "item": {
+        "id": "entry-0",
+        "name": "Холодная вода",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#4795d5",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Холодная вода",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        3840,
+        1655.55,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "5e9d0be3-16e0-481a-87d5-4b192ec2f50e",
+      "item": {
+        "id": "entry-3",
+        "name": "Подача отопления",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#d94740",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Подача отопления",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        2353,
+        2260,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "1d73234c-84cb-4422-9e3b-1aa5bc322c55",
+      "item": {
+        "id": "entry-4",
+        "name": "Обратка отопления",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#235fae",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Обратка отопления",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "active"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        2919,
+        2080,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "0db4f53d-338c-41ee-81eb-137698f3a2fc",
+      "item": {
+        "id": "entry-6",
+        "name": "Газ",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#dfbb35",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Газ",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        1135,
+        2390,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "659771a5-18be-4520-95fe-25c5a981519c",
+      "item": {
+        "id": "entry-9",
+        "name": "Электрический щит",
+        "group": "Инженерные вводы",
+        "shape": "electrical",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#935fc4",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Электрический щит",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 25,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        365,
+        1840,
+        50
+      ],
+      "angle": 0
+    },
+    {
+      "id": "eef7e06e-e83b-4b3d-bcc6-cda8a7d45afb",
+      "item": {
+        "id": "entry-7",
+        "name": "Дымоход",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#4795d5",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Дымоход",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 100,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        903,
+        2520,
+        55
+      ],
+      "angle": 0
+    },
+    {
+      "id": "0bbd51e3-359c-4074-9cc3-ca167e0edc5c",
+      "item": {
+        "id": "entry-5",
+        "name": "Канализация",
+        "group": "Инженерные вводы",
+        "shape": "entry",
+        "size": [
+          90,
+          90,
+          60
+        ],
+        "color": "#798696",
+        "price": 0,
+        "ports": [
+          {
+            "name": "Канализация",
+            "at": [
+              0,
+              45,
+              30
+            ],
+            "diameter": 110,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба",
+            "id": "port-0",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель"
+      },
+      "at": [
+        3915,
+        95,
+        1020
+      ],
+      "angle": 0
+    },
+    {
+      "id": "a67ec51e-645b-482b-9425-88097e9c9fe9",
+      "item": {
+        "id": "electric",
+        "name": "Электрический котёл",
+        "group": "Котельное оборудование",
+        "shape": "boiler",
+        "size": [
+          385,
+          655,
+          250
+        ],
+        "color": "#dce7e9",
+        "price": 36000,
+        "ports": [
+          {
+            "name": "Подача",
+            "at": [
+              -90,
+              0,
+              24
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба наружная",
+            "id": "feed",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка",
+            "at": [
+              90,
+              0,
+              24
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба наружная",
+            "id": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "clearance": 450
+      },
+      "at": [
+        4430,
+        1670,
+        218
+      ],
+      "angle": 0,
+      "name": "Электрокотёл 18 кВт · учебный"
+    },
+    {
+      "id": "fefe6ec4-fbf9-4597-bacf-55effdbf9aa4",
+      "item": {
+        "id": "floor-manifold",
+        "name": "Коллектор тёплого пола",
+        "group": "Отопление",
+        "shape": "manifold",
+        "size": [
+          780,
+          260,
+          125
+        ],
+        "color": "#bbc4c4",
+        "price": 12400,
+        "ports": [
+          {
+            "name": "Подача",
+            "at": [
+              -390,
+              169,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "main-flow",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка",
+            "at": [
+              390,
+              83.2,
+              0
+            ],
+            "diameter": 28,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "main-return",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 1 · подача",
+            "at": [
+              -302.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-0",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 1 · обратка",
+            "at": [
+              -302.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-0",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 2 · подача",
+            "at": [
+              -247.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-1",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 2 · обратка",
+            "at": [
+              -247.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-1",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 3 · подача",
+            "at": [
+              -192.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-2",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 3 · обратка",
+            "at": [
+              -192.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-2",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 4 · подача",
+            "at": [
+              -137.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-3",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 4 · обратка",
+            "at": [
+              -137.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-3",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 5 · подача",
+            "at": [
+              -82.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-4",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 5 · обратка",
+            "at": [
+              -82.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-4",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 6 · подача",
+            "at": [
+              -27.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-5",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 6 · обратка",
+            "at": [
+              -27.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-5",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 7 · подача",
+            "at": [
+              27.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-6",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 7 · обратка",
+            "at": [
+              27.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-6",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 8 · подача",
+            "at": [
+              82.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-7",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 8 · обратка",
+            "at": [
+              82.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-7",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 9 · подача",
+            "at": [
+              137.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-8",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 9 · обратка",
+            "at": [
+              137.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-8",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 10 · подача",
+            "at": [
+              192.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-9",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 10 · обратка",
+            "at": [
+              192.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-9",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 11 · подача",
+            "at": [
+              247.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-10",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 11 · обратка",
+            "at": [
+              247.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-10",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 12 · подача",
+            "at": [
+              302.5,
+              182,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "flow-11",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Контур 12 · обратка",
+            "at": [
+              302.5,
+              72.80000000000001,
+              62.5
+            ],
+            "diameter": 20,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-11",
+            "service": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "headers",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "manifold",
+          "servo": false,
+          "insulation": true,
+          "spacing": 55,
+          "pumpLength": 130,
+          "diameter": 28,
+          "secondaryDiameter": 20,
+          "circuits": 12,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow-channel",
+            "name": "Коллектор подачи",
+            "ports": [
+              "main-flow",
+              "flow-0",
+              "flow-1",
+              "flow-2",
+              "flow-3",
+              "flow-4",
+              "flow-5",
+              "flow-6",
+              "flow-7",
+              "flow-8",
+              "flow-9",
+              "flow-10",
+              "flow-11"
+            ]
+          },
+          {
+            "id": "return-channel",
+            "name": "Коллектор обратки",
+            "ports": [
+              "main-return",
+              "return-0",
+              "return-1",
+              "return-2",
+              "return-3",
+              "return-4",
+              "return-5",
+              "return-6",
+              "return-7",
+              "return-8",
+              "return-9",
+              "return-10",
+              "return-11"
+            ]
+          }
+        ]
+      },
+      "at": [
+        4700,
+        610,
+        230
+      ],
+      "angle": 0
+    },
+    {
+      "id": "da655079-9590-48b4-b40b-69d301e2f085",
+      "item": {
+        "id": "group",
+        "name": "Прямая насосная группа",
+        "group": "Отопление",
+        "shape": "group",
+        "size": [
+          190,
+          438,
+          155
+        ],
+        "color": "#232d35",
+        "price": 18500,
+        "ports": [
+          {
+            "name": "Подача вход",
+            "at": [
+              -51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-in",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка выход",
+            "at": [
+              51,
+              0,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-out",
+            "service": "return",
+            "status": "reserve"
+          },
+          {
+            "name": "Подача выход",
+            "at": [
+              -51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "supply-out",
+            "service": "supply",
+            "status": "reserve"
+          },
+          {
+            "name": "Обратка вход",
+            "at": [
+              51,
+              438,
+              0
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "return-in",
+            "service": "return",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "group",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 102,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "flow",
+            "name": "Подача через насос",
+            "ports": [
+              "supply-in",
+              "supply-out"
+            ]
+          },
+          {
+            "id": "return",
+            "name": "Обратный ход",
+            "ports": [
+              "return-in",
+              "return-out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        4870,
+        1610,
+        222
+      ],
+      "angle": 0
+    },
+    {
+      "id": "44001558-db86-4eb4-8706-cb79b28d83f6",
+      "item": {
+        "id": "exchanger",
+        "name": "Пластинчатый теплообменник",
+        "group": "Отопление",
+        "shape": "exchanger",
+        "size": [
+          250,
+          315,
+          130
+        ],
+        "color": "#9aa8b2",
+        "price": 11000,
+        "ports": [
+          {
+            "name": "Первичный · вход",
+            "at": [
+              -72.5,
+              239.4,
+              65
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "primary-in",
+            "service": "primary",
+            "status": "reserve"
+          },
+          {
+            "name": "Первичный · выход",
+            "at": [
+              -72.5,
+              72.45,
+              65
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "primary-out",
+            "service": "primary",
+            "status": "reserve"
+          },
+          {
+            "name": "Вторичный · вход",
+            "at": [
+              72.5,
+              72.45,
+              65
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "secondary-in",
+            "service": "secondary",
+            "status": "reserve"
+          },
+          {
+            "name": "Вторичный · выход",
+            "at": [
+              72.5,
+              239.4,
+              65
+            ],
+            "diameter": 22,
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "type": "Резьба внутренняя",
+            "id": "secondary-out",
+            "service": "secondary",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "exchanger",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "brazed",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 22,
+          "secondaryDiameter": 22,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "primary",
+            "name": "Первичный контур",
+            "ports": [
+              "primary-in",
+              "primary-out"
+            ]
+          },
+          {
+            "id": "secondary",
+            "name": "Вторичный контур",
+            "ports": [
+              "secondary-in",
+              "secondary-out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        5260,
+        1630,
+        220
+      ],
+      "angle": 0,
+      "name": "Теплообменник снеготаяния · учебный"
+    },
+    {
+      "id": "c9975928-cdfc-418c-8c42-ee486bc1094a",
+      "item": {
+        "id": "pump",
+        "name": "Циркуляционный насос",
+        "group": "Отопление",
+        "shape": "pump",
+        "size": [
+          190,
+          190,
+          165
+        ],
+        "color": "#be3630",
+        "price": 9750,
+        "ports": [
+          {
+            "name": "Вход",
+            "at": [
+              -95,
+              81.7,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              -1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "in",
+            "status": "reserve"
+          },
+          {
+            "name": "Выход",
+            "at": [
+              95,
+              81.7,
+              0
+            ],
+            "diameter": 25,
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "out",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "valve",
+          "volume": 100,
+          "orientation": "vertical",
+          "mount": "wall",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 25,
+          "secondaryDiameter": 25,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "side",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": [
+          {
+            "id": "passage",
+            "name": "Корпус арматуры",
+            "ports": [
+              "in",
+              "out"
+            ]
+          }
+        ]
+      },
+      "at": [
+        5250,
+        1120,
+        240
+      ],
+      "angle": 0
+    },
+    {
+      "id": "7953b2ac-a209-479f-aa25-33cf302886c8",
+      "item": {
+        "id": "expansion",
+        "name": "Расширительный бак",
+        "group": "Отопление",
+        "shape": "tank",
+        "size": [
+          370,
+          415,
+          370
+        ],
+        "color": "#b42e33",
+        "price": 6970,
+        "ports": [
+          {
+            "name": "Патрубок бака",
+            "at": [
+              0,
+              0,
+              0
+            ],
+            "diameter": 18,
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "type": "Резьба внутренняя",
+            "id": "vessel",
+            "status": "reserve"
+          }
+        ],
+        "maker": "Универсальная модель",
+        "verified": false,
+        "config": {
+          "family": "vessel",
+          "volume": 24,
+          "orientation": "vertical",
+          "mount": "floor",
+          "hand": "left",
+          "variant": "straight",
+          "servo": false,
+          "insulation": true,
+          "spacing": 105,
+          "pumpLength": 130,
+          "diameter": 18,
+          "secondaryDiameter": 25,
+          "circuits": 3,
+          "plates": 20,
+          "coils": 1,
+          "recirculation": false,
+          "connection": "bottom",
+          "valve": "Стандартный регулирующий",
+          "manualPorts": false
+        },
+        "paths": []
+      },
+      "at": [
+        4360,
+        0,
+        490
+      ],
+      "angle": 0
+    }
+  ],
+  "pipes": [
+    {
+      "id": "43be1f40-4d21-40ef-a024-e975dedec8e2",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          680,
+          1730,
+          267
+        ],
+        [
+          680,
+          1510,
+          267
+        ],
+        [
+          680,
+          1510,
+          438
+        ],
+        [
+          1550,
+          1510,
+          438
+        ],
+        [
+          1550,
+          1261.2,
+          438
+        ],
+        [
+          1550,
+          1261.2,
+          222
+        ],
+        [
+          1692.5,
+          1261.2,
+          222
+        ]
+      ],
+      "diameter": 28,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        28,
+        28,
+        28,
+        28,
+        28,
+        28
+      ],
+      "nodeIds": [
+        "a2c61a3d-d875-42b6-ab6f-cedc40307d1c",
+        "64d81f95-7119-4380-a5ae-a11a4be9d66d",
+        "a42bf2c0-4408-473b-9de2-5025155e7c94",
+        "6bd7ca8c-9d86-4ccc-b8b9-65437e6249ed",
+        "915b3c6c-3fa9-4b37-907d-a4a9d113fe05",
+        "49f8ba4d-ea5e-4cd9-be4e-34aeb6ffdb42",
+        "0dac284a-a200-40c4-bb0e-9b500e4e8a48"
+      ],
+      "label": "Подача от котла",
+      "start": {
+        "unit": "0b9d997b-da29-4cc7-ba26-0d378b29ead5",
+        "port": 0,
+        "portId": "port-0"
+      },
+      "end": {
+        "unit": "ea549080-b1e8-44a4-8139-26d763501cca",
+        "port": 0,
+        "portId": "primary-in"
+      },
+      "inline": [
+        {
+          "id": "645688cf-4ed3-4d71-a946-7720cbdebd15",
+          "segment": 2,
+          "fraction": 0.28,
+          "item": {
+            "id": "ball",
+            "name": "Шаровой кран",
+            "group": "Арматура",
+            "shape": "valve",
+            "size": [
+              105,
+              100,
+              75
+            ],
+            "color": "#b89b66",
+            "price": 0,
+            "ports": [
+              {
+                "name": "Вход",
+                "at": [
+                  -52.5,
+                  50,
+                  0
+                ],
+                "diameter": 25,
+                "direction": [
+                  -1,
+                  0,
+                  0
+                ],
+                "type": "Резьба",
+                "id": "port-0"
+              },
+              {
+                "name": "Выход",
+                "at": [
+                  52.5,
+                  50,
+                  0
+                ],
+                "diameter": 25,
+                "direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "type": "Резьба",
+                "id": "port-1"
+              }
+            ],
+            "maker": "Универсальная модель"
+          },
+          "length": 105,
+          "tap": false
+        }
+      ]
+    },
+    {
+      "id": "bd1f978c-c39c-4e1f-bc8c-53746288e91e",
+      "name": "Трубопровод",
+      "layer": "return",
+      "points": [
+        [
+          990,
+          1730,
+          267
+        ],
+        [
+          990,
+          1350,
+          267
+        ],
+        [
+          990,
+          1350,
+          570
+        ],
+        [
+          1595,
+          1350,
+          570
+        ],
+        [
+          1595,
+          958.8,
+          570
+        ],
+        [
+          1595,
+          958.8,
+          222
+        ],
+        [
+          1692.5,
+          958.8,
+          222
+        ]
+      ],
+      "diameter": 28,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        28,
+        28,
+        28,
+        28,
+        28,
+        28
+      ],
+      "nodeIds": [
+        "9e2c5e88-ad5d-4c05-b20c-e850e34fa08c",
+        "b2478ec5-c39c-4b93-958f-3878918c551f",
+        "ae34df8b-e47f-42b9-b523-c241333081d3",
+        "2c7fb94a-ac10-4518-9d78-63dee3156a32",
+        "2f200fd7-da50-4421-ae97-80db00a9412e",
+        "0c626ae3-6fe8-4089-81b4-e5fb473c9829",
+        "381da174-4270-4114-a11e-e105f708fa6c"
+      ],
+      "label": "Обратка котла",
+      "start": {
+        "unit": "0b9d997b-da29-4cc7-ba26-0d378b29ead5",
+        "port": 4,
+        "portId": "port-4"
+      },
+      "end": {
+        "unit": "ea549080-b1e8-44a4-8139-26d763501cca",
+        "port": 1,
+        "portId": "primary-out"
+      }
+    },
+    {
+      "id": "9ac7a70a-a2f9-456c-b94b-35ef54d3ee28",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          1180,
+          1510,
+          438
+        ],
+        [
+          1180,
+          972.4000000000001,
+          438
+        ],
+        [
+          1180,
+          972.4000000000001,
+          665
+        ],
+        [
+          725,
+          972.4000000000001,
+          665
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 0,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22,
+        22,
+        22
+      ],
+      "nodeIds": [
+        "6ce31daa-07e7-49e4-8937-e98e23c17c0a",
+        "971f1f05-0c9d-479f-a72b-1da78306a813",
+        "dc1e6748-7543-4a95-bd8d-410470611c85",
+        "cea45c66-419a-42c0-b34d-124f6a8283e7"
+      ],
+      "label": "Змеевик бойлера",
+      "end": {
+        "unit": "4fcd25cf-e60c-482d-884a-27fc9ed43f1a",
+        "port": 0,
+        "portId": "coil-1-in"
+      },
+      "branchStart": {
+        "pipe": "43be1f40-4d21-40ef-a024-e975dedec8e2",
+        "segment": 2,
+        "fraction": 0.5747126436781609
+      }
+    },
+    {
+      "id": "54d45c00-12bd-4189-bcc7-b6e08a2ca7e9",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          1907.5,
+          1261.2,
+          222
+        ],
+        [
+          2080,
+          1261.2,
+          222
+        ],
+        [
+          2080,
+          900.25,
+          222
+        ],
+        [
+          2185,
+          900.25,
+          222
+        ]
+      ],
+      "diameter": 28,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        28,
+        28,
+        28
+      ],
+      "nodeIds": [
+        "0219a2be-5fd8-4367-9db3-34b5edec9254",
+        "b70add6b-8980-457d-aa07-1019b932459d",
+        "36bbf685-25ab-44a5-a977-b4fee9a0c6cc",
+        "b8e66366-d6f5-4ec6-a998-7a4b930342be"
+      ],
+      "label": "Подача коллектора",
+      "start": {
+        "unit": "ea549080-b1e8-44a4-8139-26d763501cca",
+        "port": 2,
+        "portId": "secondary-out"
+      },
+      "end": {
+        "unit": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+        "port": 0,
+        "portId": "main-flow"
+      }
+    },
+    {
+      "id": "425a5963-71cc-4624-83ae-45fe1e61294f",
+      "name": "Трубопровод",
+      "layer": "return",
+      "points": [
+        [
+          2985,
+          839.2,
+          222
+        ],
+        [
+          3120,
+          839.2,
+          222
+        ],
+        [
+          3120,
+          839.2,
+          440
+        ],
+        [
+          3120,
+          650,
+          440
+        ],
+        [
+          1995,
+          650,
+          440
+        ],
+        [
+          1995,
+          958.8,
+          440
+        ],
+        [
+          1995,
+          958.8,
+          222
+        ],
+        [
+          1907.5,
+          958.8,
+          222
+        ]
+      ],
+      "diameter": 28,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        28,
+        28,
+        28,
+        28,
+        28,
+        28,
+        28
+      ],
+      "nodeIds": [
+        "3eb5be9f-6957-49a2-9448-dc666d0f885e",
+        "25f98f27-2368-40ca-93fc-c92cdb4edcde",
+        "81eed31b-a998-4474-8b53-f7c129f22438",
+        "724ed25b-e8ff-43e6-9f89-2766893caeef",
+        "bf7cc806-a67f-468d-8d4f-e06d9b60fff6",
+        "25d9873b-a142-4e35-908f-5b76229fb05e",
+        "b79e1682-49f7-4f68-acce-2fd592bb565a",
+        "c32ca337-97af-42af-ae12-2aa23f0d72cb"
+      ],
+      "label": "Обратка коллектора",
+      "start": {
+        "unit": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+        "port": 1,
+        "portId": "main-return"
+      },
+      "end": {
+        "unit": "ea549080-b1e8-44a4-8139-26d763501cca",
+        "port": 3,
+        "portId": "secondary-in"
+      }
+    },
+    {
+      "id": "44330661-6049-4cab-bc37-4da7c5fd47e3",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          2353,
+          965,
+          222
+        ],
+        [
+          2353,
+          1280,
+          222
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22
+      ],
+      "nodeIds": [
+        "62305b71-cd35-4898-be4c-f5173a19a2af",
+        "2962eecd-4e91-4d20-8ab9-6ce66de5d872"
+      ],
+      "label": "Контур 1 · подача",
+      "start": {
+        "unit": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+        "port": 2,
+        "portId": "flow-0"
+      },
+      "end": {
+        "unit": "4059ec44-4cb2-4cc6-b46a-cf12a8f9445f",
+        "port": 0,
+        "portId": "supply-in"
+      }
+    },
+    {
+      "id": "2dfd9963-1447-4e08-a5d4-6aca163e45d9",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          2585,
+          965,
+          222
+        ],
+        [
+          2585,
+          1280,
+          222
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22
+      ],
+      "nodeIds": [
+        "153b678b-6b50-4c7f-abfe-46b1643452df",
+        "292b06e0-895d-4367-9254-bd2a659cea2c"
+      ],
+      "label": "Контур 2 · подача",
+      "start": {
+        "unit": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+        "port": 4,
+        "portId": "flow-1"
+      },
+      "end": {
+        "unit": "6980dca6-346c-45ce-8e7c-8559516ae1e2",
+        "port": 0,
+        "portId": "supply-in"
+      }
+    },
+    {
+      "id": "32df4726-a214-4b31-a4bf-c59b69b74954",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          2817,
+          965,
+          222
+        ],
+        [
+          2817,
+          1280,
+          222
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22
+      ],
+      "nodeIds": [
+        "27e3d201-782b-43f0-99fa-0dceede34bbd",
+        "23521dda-467f-467d-8f55-d84c7367bbf0"
+      ],
+      "label": "Контур 3 · подача",
+      "start": {
+        "unit": "b3a30a66-e7d9-4139-8aab-a174a1130b1b",
+        "port": 6,
+        "portId": "flow-2"
+      },
+      "end": {
+        "unit": "a2c06c27-405d-4a0b-b182-8b7286ead761",
+        "port": 0,
+        "portId": "supply-in"
+      }
+    },
+    {
+      "id": "e1f45404-8e57-426f-957e-6eae81dc85c3",
+      "name": "Трубопровод",
+      "layer": "supply",
+      "points": [
+        [
+          2353,
+          1718,
+          222
+        ],
+        [
+          2353,
+          2305,
+          222
+        ],
+        [
+          2353,
+          2305,
+          85
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22,
+        22
+      ],
+      "nodeIds": [
+        "8daa7cf9-d5f9-4d51-bc83-c33f01029532",
+        "39bd13b2-ee83-4ac7-91a9-2b033849ff93",
+        "8be456bf-09e5-477b-b7d2-7074b1b8f7d7"
+      ],
+      "label": "Подача в дом",
+      "start": {
+        "unit": "4059ec44-4cb2-4cc6-b46a-cf12a8f9445f",
+        "port": 2,
+        "portId": "supply-out"
+      },
+      "end": {
+        "unit": "5e9d0be3-16e0-481a-87d5-4b192ec2f50e",
+        "port": 0,
+        "portId": "port-0"
+      }
+    },
+    {
+      "id": "8fd2d8f9-c2ba-4234-a5b7-e1f369f242cf",
+      "name": "Трубопровод",
+      "layer": "return",
+      "points": [
+        [
+          2919,
+          1718,
+          222
+        ],
+        [
+          2919,
+          2125,
+          222
+        ],
+        [
+          2919,
+          2125,
+          85
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22,
+        22
+      ],
+      "nodeIds": [
+        "114c394d-70d4-4d0e-afed-7c19f690def0",
+        "a4c97307-0748-40ce-a166-b9dda04c5b8f",
+        "e16e291a-afac-48e9-8b2f-673dadd1d1d7"
+      ],
+      "label": "Обратка из дома",
+      "start": {
+        "unit": "a2c06c27-405d-4a0b-b182-8b7286ead761",
+        "port": 3,
+        "portId": "return-in"
+      },
+      "end": {
+        "unit": "1d73234c-84cb-4422-9e3b-1aa5bc322c55",
+        "port": 0,
+        "portId": "port-0"
+      }
+    },
+    {
+      "id": "b01236df-c01a-4a0f-9b86-41dd72fbc917",
+      "name": "Трубопровод",
+      "layer": "cold",
+      "points": [
+        [
+          3620,
+          1700.5500000000002,
+          232
+        ],
+        [
+          3840,
+          1700.5500000000002,
+          232
+        ],
+        [
+          3840,
+          1700.55,
+          85
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22,
+        22
+      ],
+      "nodeIds": [
+        "22013fa7-fd22-47c8-aad6-cbda1fe4d11f",
+        "8334e6aa-86d0-4617-a5ad-a4e4b4f177b5",
+        "3b67fc5b-c5a1-487f-8cde-25c394778b25"
+      ],
+      "label": "Водопроводный ввод",
+      "start": {
+        "unit": "3c1c8308-61cf-4c23-9cc3-f8ba313aea76",
+        "port": 1,
+        "portId": "out"
+      },
+      "end": {
+        "unit": "4fd7e717-6f86-406b-90a5-52f935849bf9",
+        "port": 0,
+        "portId": "port-0"
+      }
+    },
+    {
+      "id": "9995b69c-3302-48c4-b7f6-9240d6faf5a4",
+      "name": "Трубопровод",
+      "layer": "cold",
+      "points": [
+        [
+          3430,
+          1700.5500000000002,
+          232
+        ],
+        [
+          3250,
+          1700.5500000000002,
+          232
+        ],
+        [
+          3250,
+          1700.5500000000002,
+          435
+        ],
+        [
+          3250,
+          1192.1000000000001,
+          435
+        ],
+        [
+          3730,
+          1192.1000000000001,
+          435
+        ],
+        [
+          3730,
+          1192.1000000000001,
+          645
+        ],
+        [
+          3540,
+          1192.1000000000001,
+          645
+        ]
+      ],
+      "diameter": 22,
+      "dn": 0,
+      "material": "Нержавеющая сталь",
+      "maker": "",
+      "series": "",
+      "color": "#bac4ca",
+      "insulation": 0,
+      "price": 430,
+      "joint": "Пресс",
+      "fittings": "auto",
+      "smart": true,
+      "system": "Универсальная нержавеющая система",
+      "diameters": [
+        22,
+        22,
+        22,
+        22,
+        22,
+        22
+      ],
+      "nodeIds": [
+        "bdf616ae-cefe-48b1-81b0-736264d1d695",
+        "8fb56aeb-6efd-4deb-858d-43971ee1a045",
+        "f962147d-e06a-4661-bd49-f93f51bb4537",
+        "61b29195-f7b8-4c9b-8f70-d4fbedf14091",
+        "7d97ff38-80eb-4451-9dbe-ce74cacb2c2b",
+        "9c5b4d73-17cf-4bcd-a114-4e594b687eec",
+        "7da8da15-2bf8-4034-9609-daae00751f87"
+      ],
+      "label": "Фильтр и колонна",
+      "start": {
+        "unit": "3c1c8308-61cf-4c23-9cc3-f8ba313aea76",
+        "port": 0,
+        "portId": "in"
+      },
+      "end": {
+        "unit": "15549ec3-95fc-4722-be64-d536a0cc9ea8",
+        "port": 1,
+        "portId": "out"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "id": "supply",
+      "name": "Подача отопления",
+      "color": "#ec5b49",
+      "visible": true
+    },
+    {
+      "id": "return",
+      "name": "Обратка отопления",
+      "color": "#316ac2",
+      "visible": true
+    },
+    {
+      "id": "cold",
+      "name": "Холодная вода",
+      "color": "#55b5e9",
+      "visible": true
+    },
+    {
+      "id": "hot",
+      "name": "Горячая вода",
+      "color": "#e89546",
+      "visible": true
+    },
+    {
+      "id": "circ",
+      "name": "Рециркуляция",
+      "color": "#a472d4",
+      "visible": true
+    },
+    {
+      "id": "gas",
+      "name": "Газ",
+      "color": "#e8bc36",
+      "visible": true
+    },
+    {
+      "id": "sewer",
+      "name": "Канализация",
+      "color": "#858c98",
+      "visible": true
+    },
+    {
+      "id": "drain",
+      "name": "Дренаж",
+      "color": "#56a578",
+      "visible": true
+    }
+  ],
+  "extras": [],
+  "prices": {},
+  "reserve": 0,
+  "notes": [],
+  "comment": "Учебная компоновка. Универсальные компоненты, цены и точки подключения требуют проверки. Отдельные узлы оставлены для подключения. Черновик. Не для монтажа.",
+  "updated": 1797101340760,
+  "schemaVersion": 3,
+  "demoVersion": 2,
+  "dimensions": [
+    {
+      "id": "143b2709-ad0f-411b-86d6-d4fbd00151c0",
+      "label": "Низ котла",
+      "a": {
+        "point": [
+          835,
+          0,
+          245
+        ]
+      },
+      "b": {
+        "point": [
+          835,
+          1730,
+          245
+        ],
+        "unit": "0b9d997b-da29-4cc7-ba26-0d378b29ead5",
+        "local": [
+          0,
+          0,
+          0
+        ]
+      },
+      "axis": 1
+    },
+    {
+      "id": "30eca379-1777-4300-8ae8-9d7d10c4a568",
+      "label": "Монтажная ось",
+      "a": {
+        "point": [
+          0,
+          0,
+          1050
+        ]
+      },
+      "b": {
+        "point": [
+          5600,
+          0,
+          1300
+        ]
+      },
+      "guide": true
+    }
+  ]
+}

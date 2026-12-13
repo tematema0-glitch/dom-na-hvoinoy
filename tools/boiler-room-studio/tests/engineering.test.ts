@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {newProject, makeSmartPipe, makeUnit, anchorFor, port, type Vec} from '../src/model'
+import {portMatch, threadNominal} from '../src/connections'
+import {planNetwork, verifiedFits} from '../src/engineering'
+import {inoxFittingCount, inoxMatch, inoxPipe, inoxPipeRows, inoxSystem} from '../src/valtecInox'
+import {buildTopology,unitPortId} from '../src/topology'
+import {cutRows, cutStock, rows, type CutRow} from '../src/takeoff'
+import {check} from '../src/validation'
+import {commitConfig,defaultConfig} from '../src/equipment'
+
+const line=(points:Vec[],d=28)=>({...makeSmartPipe('supply',d,inoxSystem),points})
+function bend(h=400){
+  const p=newProject()
+  p.pipes=[line([[500,900,450],[1100,900,450],[1100,900+h,450],[1700,900+h,450]])]
+  return p
+}
+test('Паспорт 0526 §4 · наружный диаметр и стенка не подменяют DN',()=>{
+  assert.equal(inoxFittingCount,128)
+  assert.deepEqual(inoxPipeRows.map(x=>x[0]),[15,18,22,28,35,42,54,76.1,88.9,108])
+  assert.equal(inoxPipe(76.1)?.sku,'VTi.900.304.7620')
+  assert.equal(inoxPipe(28)?.wall,1.2)
+  assert.equal(inoxPipe(25),undefined)
+  const p=bend()
+  const stock=rows(p).find(r=>r.category==='Трубопроводы')!
+  assert.equal(stock.sku,'VTi.900.304.2812')
+  assert.equal(stock.qty,1.4) // two 600 − 76 + 25 blanks and one 400 − 2 × (76 − 25) blank
+  assert.equal(p.pipes[0].dn,0)
+})
+test('Отводы 90° и 45° · размеры от оси, зазор и глубина посадки по паспорту',()=>{
+  const p=bend()
+  const n=planNetwork(p),pieces=cutRows(p,n)
+  assert.deepEqual(n.fittings.map(f=>f.spec?.sku),['VTi.951.I.002828','VTi.951.I.002828'])
+  assert.deepEqual(n.routes.get(p.pipes[0].id)!.spans.map(s=>s.cutLength),[549,298,549])
+  assert.equal(pieces[1].minimum,30)
+  assert.equal(pieces[1].eligible,true)
+  const elbow=inoxMatch('elbow45',[28,28])!
+  assert.deepEqual(elbow.faces,[52,52])
+  assert.deepEqual(elbow.insertions,[25,25])
+  assert.ok(verifiedFits(elbow))
+})
+test('Отсутствующую и неоднозначную посадку нельзя выпускать как подтверждённую',()=>{
+  for(const d of [18,22,76.1]){
+    const f=inoxMatch('elbow90',[d,d])!
+    assert.ok(!verifiedFits(f))
+    assert.ok(inoxPipe(d)?.reason)
+  }
+  assert.equal(inoxMatch('elbow90',[25,25]),undefined)
+  assert.equal(verifiedFits(inoxMatch('reducer',[28,22])!),false)
+})
+test('Недостаток прямого участка блокирует раскрой, включая соприкосновение торцов и зазор 0,1 мм',()=>{
+  for(const h of [152,152.1,181.9]){
+    const p=bend(h)
+    assert.ok(planNetwork(p).issues.some(i=>i.kind==='geometry'),String(h))
+    assert.ok(!cutRows(p).some(r=>r.eligible))
+  }
+  assert.ok(cutRows(bend(182))[1].eligible)
+})
+test('Редукционный тройник · боковое плечо соответствует d2, две половины не конфликтуют',()=>{
+  const spec=inoxMatch('tee',[28,28,15])!
+  assert.equal(spec.sku,'VTi.931.I.281528')
+  assert.deepEqual(spec.faces,[51.5,51.5,50])
+  assert.deepEqual(spec.insertions,[25,25,22.7])
+  const p=newProject(),main=line([[200,600,400],[1000,600,400]])
+  const branch=line([[600,600,400],[600,900,400]],15)
+  branch.branchStart={pipe:main.id,segment:0,fraction:.5}
+  p.pipes=[main,branch]
+  const n=planNetwork(p)
+  assert.deepEqual(n.issues.filter(w=>w.kind!=='open'),[])
+  assert.deepEqual(n.routes.get(main.id)?.spans.map(s=>s.cutLength),[373.5,373.5])
+  assert.equal(n.routes.get(branch.id)?.spans[0].cutLength,272.7)
+})
+test('Подбор ответной резьбы по полу и размеру остаётся предварительным до подтверждения посадки',()=>{
+  const pin={...port('Магистраль',[0,0,0],33.2,[1,0,0],'Резьба наружная'),thread:'G 1"'}
+  const spec=inoxMatch('thread',[28,33.2],threadNominal(pin))!
+  assert.equal(spec.sku,'VTi.902.I.002806')
+  assert.equal(verifiedFits(spec),false)
+  pin.type='Резьба внутренняя'
+  assert.equal(inoxMatch('thread',[28,33.2],threadNominal(pin))?.sku,'VTi.901.I.002806')
+  pin.thread='G 3/8"'
+  assert.equal(inoxMatch('thread',[28,33.2],threadNominal(pin)),undefined)
+})
+function socket(){
+  const p=newProject(),u=makeUnit('boiler',[400,900,500])
+  u.item.ports=[{...port('Подача',[0,0,0],28,[1,0,0],'Пресс'),id:'out',insertion:20,connectionSystem:inoxSystem}]
+  const pipe=line([[400,900,500],[1400,900,500]])
+  pipe.start=anchorFor(u,0)
+  p.units=[u];p.pipes=[pipe]
+  const pin=u.item.ports[0]
+  return {p,u,pipe,pin,status:()=>buildTopology(p).ports.get(unitPortId(u.id,'out'))?.status}
+}
+test('Глубина встроенного патрубка входит в раскрой, направление потока проверяется на обоих концах',()=>{
+  const {p,pipe,pin,status}=socket()
+  assert.equal(cutRows(p)[0].cut,1020)
+  assert.equal(status(),'connected')
+  pin.flow='in'
+  assert.equal(status(),'free')
+  pipe.flow='reverse'
+  assert.equal(status(),'connected')
+  delete pin.insertion
+  assert.equal(cutRows(p)[0].eligible,false)
+})
+test('Несогласованный тип, артикул, назначение или серия не образуют фиктивной связи',()=>{
+  const {pipe,pin,status}=socket()
+  pin.connectionSystem='Не та серия'
+  assert.equal(status(),'free')
+  pin.connectionSystem=inoxSystem
+  pin.service='cold'
+  assert.equal(status(),'free')
+  pin.service='supply'
+  pin.type='Фланец'
+  assert.equal(portMatch(pipe,pin,28).status,'blocked')
+  pin.type='Резьба наружная';pin.thread='G 1'
+  pin.adapterIds=['Другой артикул']
+  assert.equal(status(),'free')
+  pin.adapterIds=['VTi.902.I.002806']
+  assert.equal(status(),'connected')
+})
+test('Свойства материалов различают пресс-сталь и гофру, недопустимая стенка выявляется',()=>{
+  const p=bend(),a=p.pipes[0]
+  a.material='Гофрированная нержавеющая сталь';a.joint='Компрессия';a.wallThickness=16
+  const n=planNetwork(p)
+  assert.ok(n.issues.some(w=>w.text.includes('стенки')))
+  assert.ok(!n.fittings.some(f=>f.spec?.maker==='VALTEC'))
+})
+test('Прямая с контрольной точкой даёт одну заготовку, одноимённые независимые трассы сохраняют позиции',()=>{
+  const p=newProject()
+  p.pipes=[line([[0,500,500],[400,500,500],[900,500,500]]),line([[0,500,900],[900,500,900]])]
+  const list=cutRows(p)
+  assert.deepEqual(list.map(r=>r.cut),[900,900])
+  assert.notEqual(list[0].routeId,list[1].routeId)
+  const row=rows(p)[0]
+  p.prices[row.id]={supplier:'Поставщик',url:'https://example.test/1',cost:50,markup:20,discount:10}
+  assert.deepEqual(rows(p).map(q=>[q.supplier,q.url,q.price]),[['Поставщик','https://example.test/1',54]])
+})
+const blank=(id:string,cut:number):CutRow=>({id,cut,diameter:28,clear:cut,from:'А',to:'Б',qty:1,eligible:true,route:'Труба',status:'',system:'',material:'Медь'})
+test('Раскрой · подбор лучше первого размещения, без смешивания разных материалов и припусков',()=>{
+  const group=[60,50,30,20,20,20].map((n,i)=>blank(String(i),n))
+  const solution=cutStock(group,28,100,2,[],0,0)
+  assert.deepEqual(solution.missed,[])
+  assert.equal(solution.bars.length,2)
+  assert.ok(solution.bars.every(q=>q.left===0))
+  const r=cutStock([blank('1',400)],28,1000,1,[450],2,5,10)
+  assert.equal(r.bars[0].left,3)
+  assert.deepEqual(r.bars[0].pieces,[445])
+  assert.throws(()=>cutStock([...group,{...blank('7',35),material:'PEX-a'}],28,100,2,[],0,0))
+})
+test('Пересечение теплоизоляции, дубли и зона обслуживания учитываются в проверке',()=>{
+  const p=newProject(),a=line([[500,700,400],[1800,700,400]]),b=line([[500,700,450],[1800,700,450]])
+  p.pipes=[a,b]
+  assert.equal(check(p,undefined,false).length,0)
+  a.insulation=25
+  assert.ok(check(p,undefined,false).some(w=>w.kind==='collision'))
+  const unit=makeUnit('boiler',[900,500,950])
+  unit.item.zones=[{id:'one',label:'Шаблон',kind:'service',at:[0,0,-550],size:[120,300,120]}]
+  p.units=[unit,{...structuredClone(unit),id:'copy'}]
+  const warnings=check(p)
+  assert.ok(warnings.some(w=>w.text.includes('Дубликат')))
+  assert.ok(warnings.some(w=>w.kind==='service'&&w.text.includes('Шаблон')))
+})
+test('Семейства · крестовина сохраняет 4 порта, оси широкого коллектора имеют ровный шаг',()=>{
+  const cross=makeUnit('fit-3',[0,0,0]).item
+  assert.equal(commitConfig(cross,defaultConfig(cross),cross.size).ports.length,4)
+  const header=makeUnit('manifold',[0,0,0]).item
+  const result=commitConfig(header,{...defaultConfig(header),spacing:150,circuits:14},header.size)
+  const xs=result.ports.filter(q=>q.id?.startsWith('flow-')).map(q=>q.at[0])
+  assert.equal(xs.length,14)
+  assert.ok(xs.slice(1).every((x,i)=>x-xs[i]===150))
+})
