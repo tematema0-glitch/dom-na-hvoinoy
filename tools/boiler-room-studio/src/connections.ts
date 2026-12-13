@@ -53,4 +53,3 @@ export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
   }
   return {status:'direct',reason:'Согласованы тип соединения и наружный диаметр'}
 }
-

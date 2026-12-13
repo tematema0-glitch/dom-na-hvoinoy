@@ -1,2 +1,4 @@
 # Preserve exact CAD interchange fixtures, including their CRLF records.
 *.dxf -text -diff
+# Third-party license text is distributed verbatim.
+/public/licenses/*.txt -whitespace

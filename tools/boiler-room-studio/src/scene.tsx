@@ -209,7 +209,7 @@ export function Scene(props:Props){
       camera.zoom=saved.zoom
       frustum();controls.update();draw()
     }
-    let cameraTimer=0
+    let cameraTimer=0,restoringCamera=false
     function saveCamera(){
       const {p,view,wall}=ref.current
       if(el.clientHeight<1||el.clientWidth<1)return
@@ -218,6 +218,7 @@ export function Scene(props:Props){
     }
     function cameraMoved(){
       draw()
+      if(restoringCamera)return
       window.clearTimeout(cameraTimer)
       cameraTimer=window.setTimeout(saveCamera,200)
     }
@@ -228,7 +229,11 @@ export function Scene(props:Props){
       if(portLabel.current)portLabel.current.style.display='none'
       draw()
     }
-    engine.current={renderer,camera,controls,transform,stage,content,guides,ports,draft:draftGuide,ghost,draw,frame:(restore=true)=>{frame();if(restore)recallCamera()},applyQuality,resetGhost}
+    engine.current={renderer,camera,controls,transform,stage,content,guides,ports,draft:draftGuide,ghost,draw,frame:(restore=true)=>{
+      window.clearTimeout(cameraTimer)
+      restoringCamera=true
+      try{frame();if(restore)recallCamera()}finally{restoringCamera=false}
+    },applyQuality,resetGhost}
     const observer=new ResizeObserver(resize)
     observer.observe(el);resize();frame()
     controls.addEventListener('change',cameraMoved)

@@ -195,4 +195,3 @@ export function inoxMatch(kind:FittingKind,diameters:number[],nominal?:string):F
     if(row)return build(row[0],[row[3]],true)
   }
 }
-

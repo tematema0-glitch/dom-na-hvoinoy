@@ -115,6 +115,8 @@ function startSync(report:(status:SyncStatus)=>void){
           return
         }
         const unchanged=marker?.fingerprint===signature
+        const freshDemo=!marker&&device.projects.length===1&&device.projects[0].id===useStore.getState().initialDemoId&&
+          !device.versions.length&&!device.library.length&&!device.templates.length&&!device.installerProfiles?.length
         const localProjects=new Map(device.projects.map(p=>[p.id,p]))
         const overlaps=remote.archive.projects.some(p=>localProjects.has(p.id)&&stable(p)!==stable(localProjects.get(p.id)))
         if(!merge&&!unchanged&&(marker||overlaps)){await conflict(device);return}
@@ -126,8 +128,11 @@ function startSync(report:(status:SyncStatus)=>void){
           ? {...remote.archive,projects:[...remote.archive.projects,...device.projects.filter(p=>!remote.archive!.projects.some(q=>q.id===p.id))]}
           : preserveBoth(remote.archive,device)
         report({label:'Синхронизация…',kind:'sending'})
-        await useStore.getState().saveRemoteArchive(combined)
-        await acknowledge(remote.revision,remoteSignature)
+        const saving=useStore.getState().saveRemoteArchive(combined)
+        // The freshly seeded local demo is kept, without writing a server revision just for opening another device.
+        const baseline=freshDemo||unchanged?capture():null
+        await saving
+        await acknowledge(remote.revision,baseline?await fingerprint(baseline):remoteSignature)
         paused=false
         again=true
         return

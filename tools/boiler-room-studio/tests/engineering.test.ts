@@ -167,4 +167,3 @@ test('Семейства · крестовина сохраняет 4 порта
   assert.equal(xs.length,14)
   assert.ok(xs.slice(1).every((x,i)=>x-xs[i]===150))
 })
-

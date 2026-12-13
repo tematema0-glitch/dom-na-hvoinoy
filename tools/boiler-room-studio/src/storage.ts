@@ -101,7 +101,7 @@ function guard(v:unknown):v is Project{
     validHouse(p.house)&&!!p.prices&&typeof p.comment==='string'
 }
 type Store=Archive&{
-  p:Project; past:Project[]; future:Project[]; ready:boolean; saving:boolean; storageError:string;remoteGeneration:number;installerProfiles:InstallerProfile[];
+  p:Project; past:Project[]; future:Project[]; ready:boolean; saving:boolean; storageError:string;remoteGeneration:number;initialDemoId:string;installerProfiles:InstallerProfile[];
   init:()=>Promise<void>; commit:(change:(draft:Project)=>void)=>void; open:(id:string)=>void; add:(p:Project)=>void;
   undo:()=>void;redo:()=>void; saveCad:(id:string,cad:Project["cad"])=>void; version:(name?:string)=>void; restore:(v:Version)=>void; saveItem:(i:Item)=>void;
   saveRemoteArchive:(archive:Archive)=>Promise<void>; saveTemplate:(t:Template)=>void; importFile:(v:unknown)=>void;
@@ -179,7 +179,7 @@ export const useStore=create<Store>((set,get)=>{
     persist([['settings',{id:'installer-profiles',value:installerProfiles} as {id:string}]])
   }
   return {
-    p:boot,projects:[boot],library:[],versions:[],templates:[],past:[],future:[],installerProfiles:[],ready:false,saving:false,storageError:'',remoteGeneration:0,
+    p:boot,initialDemoId:boot.id,projects:[boot],library:[],versions:[],templates:[],past:[],future:[],installerProfiles:[],ready:false,saving:false,storageError:'',remoteGeneration:0,
     init:async()=>{
       try{
         const [projects,library,versions,templates,settings]=await Promise.all([
@@ -220,7 +220,9 @@ export const useStore=create<Store>((set,get)=>{
     saveCad:(id,cad)=>{
       const {p,ready}=get()
       if(cad&&p.cad?.camera)cad={...cad,camera:p.cad.camera}
-      if(!ready||id!==p.id||JSON.stringify(cad)===JSON.stringify(p.cad))return
+      const ordered=(value:unknown)=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+        ?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v)
+      if(!ready||id!==p.id||ordered(cad)===ordered(p.cad))return
       const next={...p,cad,updated:Math.max(Date.now(),p.updated+1)}
       set({p:next,projects:get().projects.map(x=>x.id===id?next:x)})
       persist([['projects',next]])
