@@ -8,7 +8,8 @@
     "build:amvera": "tsc --noEmit && node scripts/build-amvera.mjs ../../studio-dist",
     "check": "tsc --noEmit",
     "develop": "vite --host 0.0.0.0",
-    "test": "node scripts/test.mjs"
+    "test": "node scripts/test.mjs",
+    "audit:catalog": "node scripts/audit-catalog.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",

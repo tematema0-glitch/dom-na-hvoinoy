@@ -55,10 +55,13 @@ async function write(entries:[Table,{id:string}][]){
 }
 const point=(a:unknown,n:number)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
 const image=(v:string|undefined)=>!v||/^data:image\//i.test(v)
+const positive=(v:number|undefined)=>v===undefined||Number.isFinite(v)&&v>0
 function validItem(i:Item){
   return i&&typeof i.id==='string'&&typeof i.name==='string'&&typeof i.shape==='string'&&point(i.size,3)&&i.size.every(n=>n>0)&&
     (!i.asset||/^data:/i.test(i.asset))&&image(i.image)&&(!i.drawing||/^data:(application\/pdf|image\/)/i.test(i.drawing))&&
-    Array.isArray(i.ports)&&i.ports.every(p=>p&&typeof p.name==='string'&&point(p.at,3)&&point(p.direction,3)&&Number.isFinite(p.diameter)&&p.diameter>0)&&
+    Array.isArray(i.ports)&&i.ports.every(p=>p&&typeof p.name==='string'&&point(p.at,3)&&point(p.direction,3)&&Number.isFinite(p.diameter)&&p.diameter>0&&
+      positive(p.threadOutside)&&positive(p.bore)&&(p.bore===undefined||p.bore<(p.threadOutside??p.diameter))&&
+      (!p.recess||positive(p.recess.length)&&positive(p.recess.radius)))&&
     (!i.zones||Array.isArray(i.zones)&&i.zones.every(z=>z&&point(z.size,3)&&point(z.at,3)))
 }
 function validDimensionRef(r:DimensionRef){

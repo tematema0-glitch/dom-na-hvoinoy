@@ -5,14 +5,16 @@ import type { CatalogItem } from './productCatalog'
 export function IconButton({label,children,onClick,active,disabled,className=''}:{label:string;children:ReactNode;onClick:()=>void;active?:boolean;disabled?:boolean;className?:string}){
   return <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onClick} disabled={disabled} className={'icon-btn '+(active?'active ':'')+className}>{children}</button>
 }
-export function Num({label,value,min,max,step=1,onChange,suffix}:{label:string;value:number;min?:number;max?:number;step?:number;onChange:(n:number)=>void;suffix?:string}){
+export function Num({label,value,min,max,step=1,onChange,suffix,precision=2}:{label:string;value:number;min?:number;max?:number;step?:number;onChange:(n:number)=>void;suffix?:string;precision?:number}){
   const control=useRef<HTMLInputElement>(null)
-  useEffect(()=>{if(control.current&&document.activeElement!==control.current)control.current.value=String(Math.round(value*100)/100)},[value])
-  return <label className="field"><span>{label}</span><span className="input-wrap"><input ref={control} type="number" min={min} max={max} step={step} defaultValue={Math.round(value*100)/100} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={e=>{
+  const display=String(Number(value.toFixed(precision)))
+  useEffect(()=>{if(control.current&&document.activeElement!==control.current)control.current.value=display},[display])
+  return <label className="field"><span>{label}</span><span className="input-wrap"><input ref={control} type="number" min={min} max={max} step={step} defaultValue={display} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={e=>{
+    if(e.currentTarget.value===display)return
     const n=e.currentTarget.valueAsNumber
     const v=Number.isFinite(n)?Math.min(max??Infinity,Math.max(min??-Infinity,n)):value
     if(v!==value)onChange(v)
-    e.currentTarget.value=String(Math.round(v*100)/100)
+    e.currentTarget.value=String(Number(v.toFixed(precision)))
   }}/>{suffix&&<small>{suffix}</small>}</span></label>
 }
 export function Txt({label,value,onChange,placeholder,type='text'}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;type?:string}){

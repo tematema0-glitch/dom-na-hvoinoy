@@ -33,11 +33,12 @@ test('Verified cabinet envelopes stay separate from unverified connections',()=>
   assert.deepEqual(vaillant.mountingReferences?.filter(r=>r.id.startsWith('coil-')).map(r=>[r.x,r.z]),[[-55,-44],[55,-44]])
   const meibes=myBoiler.find(i=>i.id==='mine-pump-mix')!
   assert.equal(meibes.sku,'ML66831.36WIMRU')
-  assert.deepEqual(meibes.size,[250,420,255])
+  assert.deepEqual(meibes.size,[250,420,246])
   assert.equal(meibes.config?.hand,'left')
   assert.equal(meibes.config?.pumpLength,180)
   assert.ok(meibes.mountingReferences?.every(r=>r.spacing===125))
-  assert.equal(meibes.ports.length,0)
+  assert.equal(meibes.ports.length,4)
+  assert.ok(meibes.ports.every(p=>p.evidence?.position?.grade==='C'))
   assert.deepEqual(productCatalog.find(i=>i.sku==='0010043979')?.size,[440,720,348])
 })
 test('Separate personal variants retain 10 and 12 supply/return pairs',()=>{

@@ -3,11 +3,21 @@ import { ceilingAt } from './roomShape'
 import type { House } from './house'
 export type Vec = [number, number, number]
 export type Point = [number, number]
+export type Evidence = {
+  grade:'A'|'B'|'C'|'D'|'Unknown'; label:string; document?:string; url?:string;
+  page?:string; article?:string; revision?:string; checked?:string; note?:string;
+}
+export type SizeProfile = {id:string; name:string; size:Vec; evidence:Evidence}
 export type Port = {
   id?:string; name:string; at:Vec; diameter:number; direction:Vec; type?:string;
   flow?:'in'|'out'|'both'; adapterIds?:string[]; connectionSystem?:string;
   dn?:number; system?:string; service?:string; thread?:string; insertion?:number;
   rotation?:number; projection?:number; threadStandard?:string; status?:'active'|'reserve'|'unused'
+  threadOutside?:number; bore?:number; medium?:string; function?:'pipe'|'service';
+  recess?:{length:number;radius:number};
+  bodyFace?:'left'|'right'|'front';
+  seal?:'flat';
+  evidence?:Partial<Record<'position'|'direction'|'projection'|'thread'|'diameters',Evidence>>;
 }
 export type ServiceZone={id:string;label:string;size:Vec;at:Vec;kind:'service'|'tool'}
 export type EquipmentConfig = {
@@ -25,6 +35,7 @@ export type Item = {
   asset?: string; assetTransform?:{scale:Vec;at:Vec;yaw:number}; material?: string; clearance?: number; verified?: boolean;
   config?:EquipmentConfig; paths?:{id:string;name:string;ports:string[]}[];
   zones?:ServiceZone[]; mountingReferences?:MountingReference[]; revision?:number; drawing?:string; accessory?:Item[]; purchase?:'assembly'|'components';
+  sizeProfiles?:SizeProfile[]; activeSizeProfile?:string; evidence?:Evidence[];
 }
 export type Unit = { id: string; item: Item; at: Vec; angle: number; orientation?:Orientation; locked?: boolean; name?: string; groupId?:string; wallLock?:{wall:number;gap:number} }
 export type Layer = { id: string; name: string; color: string; visible: boolean; locked?: boolean }
@@ -305,6 +316,25 @@ export function anchored(p:Project,a:Anchor|undefined) {
   return u&&pin?{at:portAt(u,pin),pin,u,index:index!}:undefined
 }
 export const anchorFor=(u:Unit,i:number):Anchor=>({unit:u.id,port:i,portId:u.item.ports[i]?.id})
+/** Local assembly envelope of an item and explicitly modeled terminal cylinders. */
+export function equipmentEnvelope(item:Item){
+  const [width,height,depth]=item.size
+  const lo:Vec=[-width/2,0,-depth/2],hi:Vec=[width/2,height,depth/2]
+  for(const port of item.ports){
+    if(!port.evidence&&port.threadOutside===undefined&&port.bore===undefined&&port.function===undefined)continue
+    const length=Math.hypot(...port.direction)
+    if(!length)continue
+    const radius=(port.threadOutside??port.diameter)/2
+    for(let i=0;i<3;i++){
+      const axis=port.direction[i]/length
+      const reach=radius*Math.sqrt(Math.max(0,1-axis*axis))
+      const root=port.at[i]-axis*(port.projection??28)
+      lo[i]=Math.min(lo[i],Math.min(port.at[i],root)-reach)
+      hi[i]=Math.max(hi[i],Math.max(port.at[i],root)+reach)
+    }
+  }
+  return hi.map((n,i)=>n-lo[i]) as Vec
+}
 export function normalizeEquipment(item:Item){
   if(item.ports.every(p=>!!p.id))return item
   return {...item,ports:item.ports.map((p,i)=>({...p,id:p.id??'port-'+i}))}

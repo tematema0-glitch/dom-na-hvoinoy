@@ -1,5 +1,6 @@
 import express from 'express';
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 export const cadPath = '/admin/boiler-room-studio';
@@ -48,6 +49,8 @@ function sameOrigin(req, canonicalOrigin) {
 export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonicalOrigin }) {
  const router = express.Router();
  const index = path.join(assetDirectory, 'index.html');
+ // The fingerprint identifies the immutable build entry, whose asset URLs contain content hashes.
+ const buildFingerprint = readFile(index).then(bytes => createHash('sha256').update(bytes).digest('hex')).catch(() => undefined);
  const unavailable = res => res.status(503).json({error:'Редактор или серверное хранилище недоступны'});
  let schema;
  const ensureSchema = () => schema ??= pool.query(stateSql).catch(error => {
@@ -55,7 +58,7 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   throw error;
  });
 
- router.use((req, res, next) => {
+ router.use(async (req, res, next) => {
   res.set({
    'Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow, noarchive',
@@ -64,6 +67,8 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
    'Cross-Origin-Resource-Policy':'same-origin',
    'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
   });
+  const fingerprint = await buildFingerprint;
+  if (fingerprint) res.set('X-Boiler-Room-Build',fingerprint);
   res.vary('Cookie');
   if (requireAdmin(req, res)) next();
  });

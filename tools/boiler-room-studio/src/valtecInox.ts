@@ -188,6 +188,7 @@ export function inoxMatch(kind:FittingKind,diameters:number[],nominal?:string):F
   }
   if(kind==='thread'&&nominal){
     const tag=nominal.toLowerCase()
+    if(/\b(?:r|rp|rc)(?=\s|\d)/.test(tag))return undefined
     const prefix=tag.includes('наруж')?'VTi.901.':tag.includes('внутр')?'VTi.902.':undefined
     const size=tag.replace(/[″"'”]/g,'').trim().match(/(?:^|[\sgr])(1\s+\d+\/\d+|\d+\/\d+|\d+)$/)?.[1]?.replace(/\s+/g,' ')
     const row=threaded.find(x=>prefix&&x[0].startsWith(prefix)&&x[1]===d&&x[2]===size)

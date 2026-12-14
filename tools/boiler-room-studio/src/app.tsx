@@ -720,6 +720,7 @@ export default function App(){
       const next=structuredClone(p);setEquipment(next,selectedUnit.id,item,rows)
       const warnings=additionalWarnings(next),clash=warnings.find(w=>w.kind==='collision')
       if(block&&clash)return notice(clash.text)
+      if(rows.some(r=>r.status!=='kept'))s.version('Перед изменением подключённого оборудования')
       s.commit(d=>{d.units=next.units;d.pipes=next.pipes});setPanel(null);setHighlight(!!warnings.length)
       notice(warnings[0]?.text??'Конфигурация обновлена')
     }}/>}

@@ -1,7 +1,7 @@
 import { sameOrientation, unitOrientation, unitPoint } from './orientation'
 import {lowestCeiling,pipeOutsideShell} from './roomShape'
 import {outOfSync} from './parallelLinks'
-import { type Point, type Project, type Unit, type Vec, distance, inRoom, lerp, outline, pName, unitBounds } from './model'
+import { type Point, type Project, type Unit, type Vec, anchored, distance, inRoom, lerp, outline, pName, portVector, unitBounds } from './model'
 import { type Network, fittingLines, planNetwork, type Issue } from './engineering'
 import { buildTopology } from './topology'
 import { add, between, clamp, dot, length, mul, norm, sub } from './routing'
@@ -152,6 +152,17 @@ export function check(p:Project, network:Network=planNetwork(p),includeOpen=true
       return line.r<h.diameter/2&&segmentDistance(line.a,line.b,h.at,h.at)<h.diameter/2-line.r&&h.at.every((n,i)=>n>=o.box.lo[i]-1&&n<=o.box.hi[i]+1)
     }))say(line.id,`${line.name} пересекает: ${o.name}`,'collision',lerp(line.a,line.b,.5),o.id)
     for(const {u,b} of units){
+      // The recess belongs to this terminal, and only its coaxial lead can use it.
+      const recessed=[l.start,l.end].some(anchor=>{
+        if(anchor?.unit!==u.id)return false
+        const terminal=anchored(p,anchor),recess=terminal?.pin.recess
+        if(!terminal||!recess||line.r>recess.radius)return false
+        const axis=portVector(u,terminal.pin), offsets=[line.a,line.b].map(at=>sub(at,terminal.at))
+        if(!offsets.every(offset=>length(sub(offset,mul(axis,dot(offset,axis))))<.5))return false
+        const start=Math.min(...offsets.map(offset=>dot(offset,axis)))
+        return start>=-(terminal.pin.insertion??0)-.5&&start<=recess.length+line.r
+      })
+      if(recessed)continue
       const tailStart=l.start?.unit===u.id&&distance(line.a,route.points[0])<.5
       const tailEnd=l.end?.unit===u.id&&(distance(line.b,route.points.at(-1)!)<.5||distance(line.a,route.points.at(-1)!)<.5)
       const tail=tailStart||tailEnd

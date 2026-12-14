@@ -122,6 +122,15 @@ function connectors(c:EquipmentConfig,size:Vec,i:Item){
   return {ports,paths,shape}
 }
 export function commitConfig(i:Item,c:EquipmentConfig,rawSize:Vec):Item{
+  if(c.manualPorts||!!i.evidence?.length){
+    const original=normalizeEquipment(i)
+    const ports=original.ports.map(q=>{
+      const length=Math.hypot(...q.direction)
+      return length>0&&Number.isFinite(length)?{...q,direction:q.direction.map(v=>v/length) as Vec}:q
+    })
+    const config=i.sku==='ML66831.36WIMRU'?{...defaultConfig(i),insulation:c.insulation,manualPorts:true}:{...structuredClone(c),manualPorts:true}
+    return {...i,size:[...rawSize],config,ports,paths:original.paths}
+  }
   if(i.sku==='ML66831.36WIMRU'){
     // Factory handedness and mechanical data are frozen for this article.
     const factory=defaultConfig(i)
@@ -141,6 +150,21 @@ export function commitConfig(i:Item,c:EquipmentConfig,rawSize:Vec):Item{
   })
   return {...i,verified:false,size,shape:base.shape,config:structuredClone(c),ports:selectedPorts,paths:c.manualPorts?original.paths:base.paths}
 }
+export function withSizeProfile(item:Item,profileId:string):Item {
+  const profile=item.sizeProfiles?.find(p=>p.id===profileId)
+  return profile?{...resizeEquipmentBody(item,profile.size),activeSizeProfile:profile.id}:item
+}
+export function resizeEquipmentBody(item:Item,size:Vec):Item {
+  const ports=item.ports.map(port=>{
+    if(!port.bodyFace)return port
+    const axis=port.bodyFace==='front'?2:0, sign=port.bodyFace==='left'?-1:1
+    const at=[...port.at] as Vec
+    at[axis]+=sign*(size[axis]-item.size[axis])/2
+    return {...port,at}
+  })
+  return {...item,ports,size:[...size],verified:false,activeSizeProfile:undefined,zones:item.zones?.map(zone=>zone.id==='anode-access'&&item.sku==='108161'
+    ?{...zone,size:[size[0],zone.size[1],size[2]],at:[zone.at[0],size[1],zone.at[2]]}:zone)}
+}
 function portName(s:string){return s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'')}
 export type ReplacementRow={pipe:string;edge:'start'|'end';from:string;to?:string;next?:Anchor;status:'kept'|'adapter'|'reroute'|'lost'}
 export function previewReplacement(p:Project,unit:Unit,next:Item):ReplacementRow[]{
@@ -159,11 +183,12 @@ export function previewReplacement(p:Project,unit:Unit,next:Item):ReplacementRow
     }
     if(index<0&&old&&next.id===unit.item.id)index=sorted.findIndex(a=>a.id===old.id)
     if(index>=0&&used.has(index))index=-1
+    if(index>=0&&sorted[index].function==='service'&&old?.function!=='service')index=-1
     if(index<0||!old)return {pipe:link.pipe.id,edge:link.edge,from:old?.name??'Патрубок',status:'lost'}
     used.add(index)
     const a=sorted[index],matched=anchorFor({...unit,item:next},index)
     const changed=old.at.some((v,i)=>Math.abs(v-a.at[i])>.01)||old.direction.some((v,i)=>Math.abs(v-a.direction[i])>.01)
-    const incompatible=old.diameter!==a.diameter||old.type!==a.type||old.thread!==a.thread||old.threadStandard!==a.threadStandard||old.system!==a.system||old.connectionSystem!==a.connectionSystem||old.dn!==a.dn||old.status!==a.status||old.flow!==a.flow||old.service!==a.service||old.insertion!==a.insertion||JSON.stringify(old.adapterIds)!==JSON.stringify(a.adapterIds)
+    const incompatible=old.diameter!==a.diameter||old.type!==a.type||old.thread!==a.thread||old.threadStandard!==a.threadStandard||old.system!==a.system||old.connectionSystem!==a.connectionSystem||old.dn!==a.dn||old.status!==a.status||old.flow!==a.flow||old.service!==a.service||old.insertion!==a.insertion||old.function!==a.function||old.threadOutside!==a.threadOutside||old.bore!==a.bore||JSON.stringify(old.adapterIds)!==JSON.stringify(a.adapterIds)
     return {pipe:link.pipe.id,edge:link.edge,from:old.name,to:a.name,next:matched,status:incompatible?'adapter':changed?'reroute':'kept'}
   })
 }

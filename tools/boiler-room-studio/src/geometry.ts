@@ -3,7 +3,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { type Item, type Unit, type Room, type Vec, type Project, type Point, outline, portAt, anchorFor } from './model'
+import { type Item, type Port, type Unit, type Room, type Vec, type Project, type Point, outline, portAt, anchorFor } from './model'
 
 import { elbowCore, planNetwork, type Fitting, type Network } from './engineering'
 import { placedMounts } from './takeoff'
@@ -58,6 +58,21 @@ export function tube(g:T.Object3D,a:T.Vector3,b:T.Vector3,r:number,color:string,
   o.quaternion.setFromUnitVectors(up,ab.normalize())
   return o
 }
+export function terminalGeometry(group:T.Object3D,port:Port){
+  const face=vec(port.at), axis=new T.Vector3(...port.direction).normalize()
+  const length=(port.projection??28)/1000
+  const outer=(port.threadOutside??port.diameter)/2000,inner=(port.bore??0)/2000
+  if(!(outer>0&&inner>=0&&inner<outer&&length>=0)||axis.lengthSq()===0)return
+  const geom=geo(['terminal',outer,inner,length].join(),()=>new T.LatheGeometry([
+    new T.Vector2(inner,-length),new T.Vector2(outer,-length),new T.Vector2(outer,0),
+    new T.Vector2(inner,0),new T.Vector2(inner,-length),
+  ],48))
+  const terminal=mesh(group,geom,mat(port.function==='service'?metal:brass,.66))
+  terminal.position.copy(face)
+  terminal.quaternion.setFromUnitVectors(up,axis)
+  terminal.userData.portId=port.id
+  return terminal
+}
 function dial(g:T.Object3D,r:number,x:number,y:number,z:number,accent='#d8443b') {
   cyl(g,r,.023,x,y,z,metal,Math.PI/2,.7)
   cyl(g,r*.84,.006,x,y,z+.014,'#eef0e9',Math.PI/2)
@@ -108,7 +123,7 @@ export function makeModel(item:Item,onAsset?:()=>void) {
       if(placeholder)g.remove(placeholder)
       g.add(shell);onAsset?.()
     }).catch(()=>onAsset?.())
-  } else if(item.sku==='0010024665'&&item.revision===2) {
+  } else if(item.sku==='0010024665'&&(item.revision??0)>=2) {
     b(w*.96,h*.97,d*.89,0,y,-d*.055,'#bfc4c6',.008)
     b(w,h,d*.23,0,y,d*.385,c,.01)
     b(w*.55,h*.092,.006,0,h*.125,z-.002,'#313b40',.008)
@@ -119,7 +134,7 @@ export function makeModel(item:Item,onAsset?:()=>void) {
       ring(g,.050,.001,0,h,-.049,metal,Math.PI/2)
       ring(g,.030,.001,0,h,-.049,'#53636a',Math.PI/2)
     }
-  } else if(item.id==='mine-snow-exchanger'&&item.sku==='ТЕХ22Р-50Н-3/4'){
+  } else if(item.sku==='ТЕХ22Р-50Н-3/4'){
     const plates=cfg?.plates??50, pitch=d/plates
     for(let i=0;i<plates;i++)b(w,h,pitch*.98,0,y,-d/2+(i+.5)*pitch,i%2?'#9ca8af':'#c3cdd2',.002)
     // The catalog package is separate from the unknown terminal lengths.
@@ -153,6 +168,12 @@ export function makeModel(item:Item,onAsset?:()=>void) {
     if(cfg?.mount==='wall')b(w*.74,h*.18,.03,0,h*.65,-d*.56,'#586875',.006)
     else for(const X of [-w*.39,w*.39])b(w*.13,h*.04,d*.9,X,h*.02,0,dark,.005)
     label(g,'PLATE',0,h*.52,z+.001,w*.30,h*.085,'#4d5f6d')
+  } else if(item.sku==='108161'&&item.sizeProfiles?.length){
+    const cap=Math.min(h*.05,.055)
+    for(const [height,Y,color] of [[h-2*cap,y,c],[cap,h-cap/2,'#303942'],[cap,cap/2,'#303942']] as const){
+      const shell=cy(w/2,height,0,Y,0,color,0,.18,64)
+      if(shell)shell.scale.z=d/w
+    }
   } else if(item.shape==='tank'&&cfg?.orientation==='horizontal'){
     const r=Math.min(h*.43,d*.5,w*.34),left=-w/2+r*.70,right=w/2-r*.70
     tube(g,new T.Vector3(left,y,0),new T.Vector3(right,y,0),r,c,.22,28)
@@ -193,6 +214,34 @@ export function makeModel(item:Item,onAsset?:()=>void) {
       label(g,'SERVICE',0,h*.963,r*.87,r*.71,h*.032,'#80d5e7')
     }
     if(red) label(g,(cfg?.volume??18)+' L',0,h*.48,r+.003,r*.8,h*.115,'#f2dbd2')
+  } else if(item.sku==='ML66831.36WIMRU'&&item.ports.some(p=>p.id==='bottom-flow')){
+    const lane=item.ports.find(p=>p.id==='bottom-flow')!
+    const x=lane.at[0]/1000, axisDepth=lane.at[2]/1000
+    const lower=item.ports.find(p=>p.id==='bottom-return')
+    const upper=item.ports.find(p=>p.id==='top-flow')
+    if(cfg?.insulation!==false){
+      const side=Math.min(.025,w*.11)
+      b(w,h,.024,0,y,-z+.012,c,.004)
+      for(const sign of [-1,1])b(side,h,d-.024,sign*(w-side)/2,y,.012,c,.006)
+      const shroud=Math.min(.024,d*.16)
+      const span=h*.58
+      b(w-2*side,span,shroud,0,y,z-shroud/2,'#343e47',.01)
+    }
+    for(const [bottom,top] of [['bottom-flow','top-flow'],['bottom-return','top-return']]){
+      const a=item.ports.find(p=>p.id===bottom),q=item.ports.find(p=>p.id===top)
+      if(!a||!q)continue
+      const root=(pin:Port)=>vec(pin.at).addScaledVector(new T.Vector3(...pin.direction).normalize(),-(pin.projection??28)/1000)
+      tube(g,root(a),root(q),.016,metal,.84)
+      dial(g,w*.17,q.at[0]/1000,q.at[1]/1000-h*.095,Math.min(z-.02,axisDepth+.094),bottom==='bottom-flow'?'#eb5349':'#558ade')
+    }
+    const pumpMount=(cfg?.pumpLength??180)/1000
+    const pumpY=(upper?.at[1]??h*1000)/1000-.078-pumpMount/2
+    cy(.045,.065,x,pumpY,axisDepth+.035,'#4b5651',Math.PI/2,.24)
+    b(.052,.031,.011,x,pumpY,axisDepth+.072,'#273236',.004)
+    const valveY=lane.at[1]/1000+.058
+    if(lower)tube(g,new T.Vector3(x,valveY,axisDepth),new T.Vector3(lower.at[0]/1000,valveY,lower.at[2]/1000),.014,brass,.65)
+    cy(.026,.044,x,valveY,axisDepth,brass,0,.65,8)
+    if(cfg?.servo)b(.072,.050,.052,x,valveY+.021,axisDepth+.040,'#2b4761',.005)
   } else if(item.shape==='group') {
     const pitch=Math.min(w-.024,(cfg?.spacing??w*1000*.54)/1000)/2,lane=cfg?.hand==='right'?pitch:-pitch
     const pumpL=(cfg?.pumpLength??130)/1000
@@ -290,6 +339,7 @@ export function makeModel(item:Item,onAsset?:()=>void) {
     b(w*.26,h*.07,.01,-w*.17,h*.83,z+.008,'#253a46',.002)
   }
   for(const p of item.ports.filter(p=>!['entry','electrical'].includes(item.shape)||p.projection!==undefined)) {
+    if(p.evidence||p.threadOutside!==undefined||p.bore!==undefined||p.function){terminalGeometry(g,p);continue}
     const a=vec(p.at), dir=new T.Vector3(...p.direction).normalize()
     const b=a.clone().addScaledVector(dir,-Math.max(.009,(p.projection??28)/1000))
     tube(g,a,b,p.diameter/1640,brass,.63,8)

@@ -13,15 +13,24 @@ type PortMatch = {
 
 export const standardPress = (pipe:Pipe) => pipe.material === 'Нержавеющая сталь' && pipe.joint === 'Пресс'
 const generic = (s?:string) => (s ?? '').toLowerCase().trim().replace(/ё/g, 'е')
+export function threadForm(pin:Port){
+  return /^\s*(Rp|Rc|R|G)(?=\s|\d|$)/i.exec(pin.threadStandard??pin.thread??'')?.[1].toLowerCase()
+}
 export function threadNominal(pin:Port) {
   const size = pin.thread?.trim()
   if (!size) return
   const side = generic(pin.type)
   const type = side.includes('внутр') ? 'резьба наружная' : side.includes('наруж') ? 'резьба внутренняя' : side
-  return [type, pin.threadStandard?.trim(), size].filter(Boolean).join(' ')
+  const form=threadForm(pin)
+  const rawSize=size.replace(/^\s*(Rp|Rc|R|G)(?=\s|\d)\s*/i,'')
+  // Where both ISO 7 female alternatives exist, keep Rp as the default search
+  // label. Stock adapters without seal/thread evidence cannot satisfy it.
+  const mate=form==='r'?'Rp':form==='rp'||form==='rc'?'R':form==='g'?'G':pin.threadStandard?.trim()
+  return [type,mate,rawSize].filter(Boolean).join(' ')
 }
 
 export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
+  if(pin.function==='service')return {status:'blocked',reason:'Сервисное отверстие не предназначено для подключения трубы'}
   if (pin.status === 'unused' || pin.status === 'reserve') {
     return {status:'blocked', reason:'Сделайте патрубок рабочим перед подключением'}
   }
@@ -34,6 +43,11 @@ export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
   }
   if (type.includes('резь')) {
     if (joint.includes('резь') && type === joint) return {status:'blocked',reason:'Обе резьбы одного исполнения. Нужна муфта или ниппель'}
+    const form=threadForm(pin)
+    if(form==='r'&&type.includes('внутр')||(form==='rp'||form==='rc')&&type.includes('наруж')){
+      return {status:'blocked',reason:'R обозначает наружную, а Rp и Rc — внутреннюю резьбу. Уточните исполнение патрубка'}
+    }
+    if(pin.seal==='flat')return {status:'adapter',kind:'union',reason:'Требуется ответная накидная гайка с плоским уплотнением и проверенной монтажной длиной'}
     return {status:'adapter',kind:'thread',reason:threadNominal(pin) ?? 'Уточните тип и размер ответной резьбы'}
   }
   if (/американ|гайк|разъем|евроконус|подключение насоса/.test(type)) {
