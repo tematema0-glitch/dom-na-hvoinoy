@@ -11,5 +11,5 @@ export function navigateProjection(start:ScreenNavigation,midpoint:Point,span:nu
 }
 
 export function snapDrag(original:Vec,delta:Vec,step:number,axis?:number):Vec{
-  return original.map((v,i)=>axis!==undefined&&axis!==i?v:Math.round((v+delta[i])*(step?1/step:100))/(step?1/step:100)) as Vec
+  return original.map((v,i)=>axis!==undefined&&axis!==i?v:step?Math.round((v+delta[i])/step)*step:v+delta[i]) as Vec
 }

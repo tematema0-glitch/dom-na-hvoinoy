@@ -1,8 +1,8 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { Box, DoorOpen, House, PenLine, Plus, Trash2, Undo2 } from 'lucide-react'
 import { type Opening, type Partition, type Point, type Project, type Room, type Vec, fmt, outline, uid, unitBounds } from './model'
-import { area, box2, dist2, distanceToLine, edges, labelAnchor, perimeter, rect, validPolygon } from './house'
-import { ceilingAt, lowestCeiling, maximumHeight, openingError, partFootprint, partIssue, profileAxis, roofMesh, roomWithContour, type Roof } from './roomShape'
+import { area, box2, dist2, distanceToLine, edges, labelAnchor, perimeter, rect } from './house'
+import { ceilingAt, lowestCeiling, maximumHeight, openingError, partFootprint, partIssue, profileAxis, roofMesh, roomWithContour, validRoomContour, type Roof } from './roomShape'
 import { IconButton, Modal, Num, Select } from './ui'
 import './roomPlanner.css'
 
@@ -20,7 +20,7 @@ const center=(a:Point,b:Point):Point=>[(a[0]+b[0])/2,(a[1]+b[1])/2]
 const angleOf=(a:Point,b:Point)=>Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI
 const along=(from:Point,length:number,degrees:number):Point=>[
   from[0]+length*Math.cos(degrees*Math.PI/180),from[1]+length*Math.sin(degrees*Math.PI/180)
-].map(n=>Math.round(n*100)/100) as Point
+]
 
 function fitFrame(points:Point[]):Frame {
   const b=box2(points)
@@ -35,15 +35,9 @@ function pointer(e:PointerEvent<SVGSVGElement>):Point {
   return [point.x,point.y]
 }
 
-function validContour(poly:Point[]) {
-  if(!validPolygon(poly))return false
-  const b=box2(poly)
-  return b.right-b.x>=250 && b.back-b.z>=250 && edges(poly).every(([a,b])=>dist2(a,b)>=20)
-}
-
 function roofPreset(mode:string,room:Room):Roof|undefined {
   const high=room.height,low=Math.max(300,high-600)
-  if(mode==='vertices')return {kind:'vertices',heights:outline(room).map(p=>Math.round(ceilingAt(room,...p)))}
+  if(mode==='vertices')return {kind:'vertices',heights:outline(room).map(p=>ceilingAt(room,...p))}
   const angle=room.roof?.kind==='profile'?room.roof.angle:0
   if(mode==='slope')return {kind:'profile',angle,stations:[[0,low],[1,high]]}
   if(mode==='gable')return {kind:'profile',angle,stations:[[0,low],[.5,high],[1,low]]}
@@ -100,7 +94,7 @@ function Editor({p,commit,close}:Props&{close:()=>void}) {
   const toPoint=([x,z]:Point):Point=>[Math.round((x-frame.x)/frame.scale/grid)*grid,Math.round((z-frame.z)/frame.scale/grid)*grid]
   function snapPoint(screen:Point,free:boolean):Point {
     const raw:Point=[(screen[0]-frame.x)/frame.scale,(screen[1]-frame.z)/frame.scale]
-    if(free)return [Math.round(raw[0]),Math.round(raw[1])]
+    if(free)return raw
     const point=toPoint(screen)
     if(!draw?.length)return point
     if(draw.length>=3&&dist2(xy(draw[0]),screen)<=20)return draw[0]
@@ -119,7 +113,7 @@ function Editor({p,commit,close}:Props&{close:()=>void}) {
   }
 
   function changePoly(points:Point[],source=room) {
-    if(!validContour(points)){
+    if(!validRoomContour(points)){
       setWarning('Недопустимый контур. Проверьте пересечения и длины стен.')
       return false
     }
@@ -130,9 +124,7 @@ function Editor({p,commit,close}:Props&{close:()=>void}) {
   }
 
   function startNewShape(points:Point[]) {
-    const bounds=box2(points)
-    const normalized:Point[]=points.map(([x,z])=>[x-bounds.x,z-bounds.z])
-    if(changePoly(normalized,room)){
+    if(changePoly(points,room)){
       setVertex(0)
       setDraw(null)
       setHover(undefined)
@@ -299,7 +291,7 @@ function Editor({p,commit,close}:Props&{close:()=>void}) {
       return
     }
     const dx=screen[0]-d.start[0],dz=screen[1]-d.start[1]
-    const snapped=(d:number)=>Math.round(d/frame.scale/grid)*grid
+    const snapped=(d:number)=>event.altKey?d/frame.scale:Math.round(d/frame.scale/grid)*grid
     if(d.key==='point'){
       const vertices=[...outline(d.room)]
       const original=vertices[d.index]

@@ -47,8 +47,9 @@ export function draftParallels(p:Project,pipe:Pipe,plane:Workplane,validate=true
 
 /** Rebuild free linked copies within the same transaction as the parent edit.
  * If an anchored or occupied section would disappear, leave its geometry intact. */
-export function syncParallelRoutes(project:Project){
+export function syncParallelRoutes(project:Project,previousProject?:Project){
   const lines=new Map(project.pipes.map(l=>[l.id,l]))
+  const oldLines=new Map(previousProject?.pipes.map(l=>[l.id,l]))
   const visited=new Set<string>()
   function update(pipe:Pipe){
     const link=pipe.parallel
@@ -58,6 +59,10 @@ export function syncParallelRoutes(project:Project){
     const source=lines.get(link.parent)
     if(!source||source===pipe){delete pipe.parallel;return}
     update(source)
+    const oldSource=oldLines.get(source.id),oldCopy=oldLines.get(pipe.id)
+    if(previousProject&&oldSource&&oldCopy&&JSON.stringify(oldCopy.parallel)===JSON.stringify(link)&&
+      JSON.stringify(matchingNodeIds(source))===JSON.stringify(matchingNodeIds(oldSource))&&
+      JSON.stringify(pipePoints(project,source))===JSON.stringify(pipePoints(previousProject,oldSource)))return
     const ids=matchingNodeIds(source)
     const oldKeys=link.nodes
     const start=link.whole?0:oldKeys?ids.indexOf(oldKeys[0]):link.start

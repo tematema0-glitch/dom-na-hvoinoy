@@ -1,8 +1,9 @@
 import { aroundPivot, axisOrientation, compose, normalizeOrientation, rotated, sameOrientation, unitLocalPoint, unitOrientation, yaw, type Orientation } from './orientation'
 import type { DragPart } from './cadDimensions'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowDownToLine, Box, Check, ChevronDown, CircleHelp, ClipboardList, Crosshair, Expand, FileText, Flame, FolderOpen, GitBranch, Hand, House, Layers3, Magnet, Maximize, Minus, Moon, MousePointer2, Move, PanelBottomClose, PanelLeftOpen, PanelRightOpen, Plus, Redo2, RotateCw, Ruler, Settings2, Sun, TriangleAlert, Wrench, Undo2, Waypoints, X } from 'lucide-react'
 import { captureAssembly,insertAssembly } from './assemblies'
+import { defaultSnaps, snapLabels, type CadSnaps } from './cadPlacement'
 import { applyConstraints,selectionFor } from './cadConstraints'
 import { type Unit,anchorFor,portAt } from './model'
 import { inlineFromItem } from './routeEdits'
@@ -21,10 +22,11 @@ import { schemeSvg } from './schematic'
 import { Schematic } from './schematicUI'
 import { cutCSV } from './takeoff'
 import { check, physicalFingerprint, type Warning } from './validation'
-import { defaultPlane, routeTo, workplane, type Workplane } from './routing'
+import { defaultPlane, freePipeEnds, manualRoutePoint, routeTo, workplane, type Workplane } from './routing'
 import { moveEquipment, splitRouteAt } from './routeEdits'
 import { detachPipeEnd, isPortTaken } from './topology'
-import { planNetwork } from './engineering'
+import { inoxSystem } from './valtecInox'
+import { pipeSystem, planNetwork } from './engineering'
 import { EquipmentDialog } from './equipmentUI'
 import { setEquipment } from './equipment'
 import { DraftFields, InlineMenu, newInline, ParallelDialog, PipeInspector, PipeRibbon, PressDialog } from './pipeTools'
@@ -34,17 +36,31 @@ import { CatalogPanel, Inspector } from './panels'
 import { Drawings, ExportDialog, LibraryDialog, ProjectsDialog, Schedule, type ExportKind } from './workflows'
 import { IconButton, Modal, Select } from './ui'
 import { houseDemo } from './demo3'
+import { TeeDialog } from './TeeDialog'
+import { insertTee, spinTee, teeCenter } from './teePlacement'
 
 const HouseEditor=lazy(()=>import('./houseEditor').then(m=>({default:m.HouseEditor})))
 type Panel='tree'|'guide'|'projects'|'library'|'export'|'settings'|'warnings'|'help'|'press'|'parallel'|'equipment'|'reducer'|null
 type ModePage='edit'|'schedule'|'drawings'|'scheme'|'house'|'floor'
 const tools=[['select','Выбор',MousePointer2,'V'],['move','Перемещение',Move,'M'],['rotate','Поворот',RotateCw,'R'],['pipe','Рисовать трубу',Waypoints,'P'],['insert','Встроить арматуру',Wrench,'A'],['measure','Измерение',Ruler,'D'],['pan','Панорамирование',Hand,'H']] as const
-const viewOptions:{value:View;label:string}[]=[{value:'iso',label:'Изометрия'},{value:'top',label:'Сверху'},{value:'front',label:'Спереди'},{value:'back',label:'Сзади'},{value:'left',label:'Слева'},{value:'right',label:'Справа'},{value:'wall',label:'Развёртка стены'}]
+const viewOptions:{value:View;label:string}[]=[{value:'iso',label:'Изометрия'},{value:'3d',label:'Свободный 3D'},{value:'top',label:'Сверху'},{value:'bottom',label:'Снизу'},{value:'front',label:'Спереди'},{value:'back',label:'Сзади'},{value:'left',label:'Слева'},{value:'right',label:'Справа'},{value:'wall',label:'Развёртка стены'}]
 const useSetting=(key:string,fallback:boolean)=>{
   const [v,set]=useState(()=>{try{return JSON.parse(localStorage.getItem(key)??String(fallback)) as boolean}catch{return fallback}})
   useEffect(()=>{try{localStorage.setItem(key,String(v))}catch{}},[key,v]);return [v,set] as const
 }
-type MoveAction={id:string;at:Vec;angle:number;orientation?:Orientation;dimension?:ModelDimension;target?:number}
+function PanelResize({side,width,resize}:{side:'left'|'right';width:number;resize:(side:'left'|'right',value:number)=>void}){
+  const start=useRef<{x:number;width:number}|undefined>(undefined)
+  const sign=side==='left'?1:-1
+  return <div className={'cad-panel-resize '+side} role="separator" aria-orientation="vertical"
+    aria-label={side==='left'?'Ширина библиотеки':'Ширина свойств'} aria-valuenow={width} aria-valuemin={235} aria-valuemax={480} tabIndex={0}
+    onPointerDown={e=>{if(e.button!==0)return;start.current={x:e.clientX,width};e.currentTarget.setPointerCapture(e.pointerId)}}
+    onPointerMove={e=>{if(start.current&&e.currentTarget.hasPointerCapture(e.pointerId))resize(side,start.current.width+sign*(e.clientX-start.current.x))}}
+    onLostPointerCapture={()=>{start.current=undefined}}
+    onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();resize(side,width+sign*(e.key==='ArrowLeft'?-12:12))
+    }}}/>
+}
+type MoveAction={id:string;at:Vec;angle:number;orientation?:Orientation;teeSpin?:number;dimension?:ModelDimension;target?:number}
 export default function App(){
   const s=useStore(),p=s.p
   const serverSync=useServerSync()
@@ -55,8 +71,18 @@ export default function App(){
   const [options,setOptions]=useState(defaultOptions),[dark,setDark]=useSetting('brs-dark',false),[fine,setFine]=useSetting('brs-quality',true)
   const openLeft=()=>{setLeft(true);if(window.innerWidth<=900)setRight(false)}
   const openRight=()=>{setRight(true);if(window.innerWidth<=900)setLeft(false)}
-  const [step,setStep]=useState(25),[savedStep,rememberStep]=useState(25)
+  const [freeMovement,setFreeMovement]=useSetting('brs-free-movement',false)
+  const [snaps,setSnaps]=useState<CadSnaps>(()=>{
+    try{return {...defaultSnaps,...JSON.parse(localStorage.getItem('brs-snap-modes')??'{}')}}catch{return defaultSnaps}
+  })
+  useEffect(()=>{try{localStorage.setItem('brs-snap-modes',JSON.stringify(snaps))}catch{}},[snaps])
+  const [panelWidth,setPanelWidth]=useState({left:260,right:318})
+  const [hiddenUnits,setHiddenUnits]=useState<string[]>([])
+  const resizePanel=(side:'left'|'right',value:number)=>setPanelWidth(width=>({...width,[side]:Math.min(480,Math.max(235,value))}))
+
+  const [step,setStep]=useState(25)
   const [draft,setDraft]=useState<Pipe>(),[plane,setPlane]=useState<Workplane>(defaultPlane),[diameterRaw,setDiameter]=useState(28)
+  const [teeDialog,setTeeDialog]=useState<{link?:PipeLink}>()
   const [partId,setPartId]=useState<string>(),[pipeSpot,setPipeSpot]=useState<PipeLink>(),[menu,setMenu]=useState<{link:PipeLink;x:number;y:number}>()
   const [block,setBlock]=useSetting('brs-block-collisions',false),[compact,setCompact]=useState(false),[groupPick,setGroupPick]=useState(false)
   const [warningType,setWarningType]=useState('critical'),[newReducerDiameter,setNewReducerDiameter]=useState(22)
@@ -91,7 +117,7 @@ export default function App(){
   useEffect(()=>setHeightEdit(undefined),[selectedUnit?.id,mode])
   useEffect(()=>{setPivotType('center');setCustomPivot(undefined);setPickPivot(false);setRotationReadout(undefined)},[selectedUnit?.id])
   const rotation=useMemo(()=>{
-    const pivot=(!selectedUnit?[0,0,0]:pivotType==='center'?[0,selectedUnit.item.size[1]/2,0]:
+    const pivot=(!selectedUnit?[0,0,0]:pivotType==='center'?selectedUnit.item.shape==='press-tee'?teeCenter(selectedUnit.item):[0,selectedUnit.item.size[1]/2,0]:
       pivotType==='custom'?customPivot??[0,0,0]:
       pivotType.startsWith('port:')?selectedUnit.item.ports.find(q=>q.id===pivotType.slice(5))?.at??[0,0,0]:[0,0,0]) as Vec
     return {pivot,space:rotationSpace,step:rotationStep}
@@ -104,6 +130,7 @@ export default function App(){
   useEffect(()=>{
     if(itemProject.current===p.id)return
     itemProject.current=p.id
+    setHiddenUnits([]);setTeeDialog(undefined)
     select(p.units[0]?[p.units[0].id]:[]);setDraft(undefined);setMeasure([]);editDimension(undefined);measureAnchors.current=[];setWarnings([]);setHighlight(false);setRoom(false);setMovePending(undefined);setPage(demoInFloor.current===p.id?'floor':'edit');setMode('select');setPartId(undefined);setMenu(undefined);setPipeSpot(undefined);draftHistory.current=[]
     demoInFloor.current=undefined
   },[p.id,p.units])
@@ -126,7 +153,11 @@ export default function App(){
   },[p.id,s.ready,s.remoteGeneration,view,wall,step,options])
   useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light'},[dark])
   const option=<K extends keyof typeof options>(key:K,value:typeof options[K])=>setOptions(o=>({...o,[key]:value}))
-  const freshPipe=()=>makeSmartPipe(p.layers.find(l=>!l.locked)?.id??'supply',diameter)
+  const activeSnaps=useMemo(()=>freeMovement?Object.fromEntries(Object.keys(snaps).map(k=>[k,false])) as CadSnaps:snaps,[freeMovement,snaps])
+  const activePlane=useMemo(()=>({...plane,ports:activeSnaps.ports&&plane.ports!==false,ends:activeSnaps.ends&&plane.ends!==false}),[plane,activeSnaps])
+  const activeStep=activeSnaps.grid?step:0
+  const freshPipe=()=>makeSmartPipe(p.layers.find(l=>!l.locked)?.id??'supply',diameter,inoxSystem)
+  const cancelPipe=()=>{setDraft(undefined);draftHistory.current=[];setMode('select');setMenu(undefined)}
   const focus=(next:Mode)=>{
     if(mode!==next&&mode==='pipe'&&(draft?.points.length??0)>=2&&!confirm('Выйти из рисования без сохранения трассы?'))return false
     api.current?.place(null);setFallbackItem(null);setMode(next);setRoom(false);setMenu(undefined)
@@ -192,10 +223,7 @@ export default function App(){
   }
   function plannedMove(a:MoveAction,detach:boolean){
     const moved=moveEquipment(p,affected(a).map(u=>u.id),a,detach)
-    if(a.orientation&&!a.dimension){
-      const constraint=applyConstraints(moved)
-      if(constraint)throw new Error(constraint)
-    }
+    if(a.teeSpin!==undefined)moved.units=moved.units.map(u=>u.id===a.id?{...u,teeSpin:a.teeSpin}:u)
     if(!a.dimension)return moved
     const next=structuredClone(moved)
     next.dimensions=next.dimensions?.map(d=>d.id===a.dimension?.id?a.dimension:d)
@@ -204,7 +232,7 @@ export default function App(){
 
   function dimensionPreview(action:MoveAction,next:Project){
     if(!action.dimension||action.target===undefined)return
-    const error=applyConstraints(next)
+    const error=applyConstraints(next,p)
     if(error)throw new Error(error)
     const result=dimensionGeometry(next,action.dimension)
     if(result.lost||Math.abs(result.value-action.target)>.035)
@@ -246,7 +274,7 @@ export default function App(){
     const issues=additionalWarnings(next)
     const severe=issues.find(w=>w.kind==='collision')
     const invalidTurn=a.orientation&&issues.find(w=>['collision','compatibility','geometry','missing'].includes(w.kind))
-    if(invalidTurn){notice(invalidTurn.text);return}
+    if(invalidTurn&&!detach&&p.pipes.some(l=>[l.start?.unit,l.end?.unit].includes(a.id))){notice(invalidTurn.text);return}
     if(block&&severe){notice(severe.text);setMovePending(undefined);select([...selection]);return}
     s.commit(d=>{d.units=next.units;d.pipes=next.pipes;d.dimensions=next.dimensions})
     if(issues.length){setHighlight(true);notice(issues[0].text)}
@@ -260,24 +288,22 @@ export default function App(){
     const orientation=absolute?normalizeOrientation(delta):rotationSpace==='local'?compose(current,delta):compose(delta,current)
     transform(u.id,aroundPivot(u,rotation.pivot,orientation),yaw(orientation),orientation)
   }
-  function transform(id:string,at:Vec,angle:number,orientation?:Orientation){
+  function transform(id:string,at:Vec,angle:number,orientation?:Orientation,teeSpin?:number){
     const u=p.units.find(u=>u.id===id)
     if(!u||u.locked)return
+    if(u.axisLocks?.some((lock,i)=>lock&&Math.abs(at[i]-u.at[i])>1e-6))return notice('Снимите блокировку координаты, чтобы переместить объект по этой оси.')
     if(orientation)orientation=normalizeOrientation(orientation)
     if(distance(at,u.at)<.001&&(orientation?sameOrientation(orientation,unitOrientation(u)):Math.abs(angle-u.angle)<.001))return
     if(orientation&&contact){
       const offset=unitBounds({...u,at,orientation}).lo[1]
       at=[at[0],at[1]-offset,at[2]]
     }
-    const action:MoveAction={id,at,angle,orientation}
+    const action:MoveAction={id,at,angle,orientation,teeSpin}
     const ids=affected(action).map(u=>u.id)
     if(!ids.length)return notice('В группе есть заблокированное оборудование')
     const linked=p.pipes.filter(l=>l.start&&ids.includes(l.start.unit)||l.end&&ids.includes(l.end.unit))
     if(linked.some(l=>p.layers.find(k=>k.id===l.layer)?.locked)){notice('Сначала разблокируйте слой подключённой трубы');select([...selection]);return}
-    if(orientation){
-      try{plannedMove(action,false)}catch(e){notice(e instanceof Error?e.message:'Поворот невозможен');return}
-      setMovePending(action)
-    }else if(linked.length||additionalWarnings(plannedMove(action,false)).some(w=>w.kind==='collision'))setMovePending(action)
+    if(linked.length||additionalWarnings(plannedMove(action,false)).some(w=>w.kind==='collision'))setMovePending(action)
     else applyMove(action,false)
   }
   function previewMove(id:string,at:Vec,angle:number,orientation?:Orientation){
@@ -324,16 +350,23 @@ export default function App(){
     setDraft(next)
   }
   function acceptRoute(next:Pipe,complete:boolean){
-    if(next.branchStart||next.branchEnd){
-      const target=linkedPoint(p,next.branchEnd??next.branchStart)
-      if(target&&pressSystem(target.parent)!==pressSystem(next))return notice('Пресс-системы не совпадают. Выберите совместимую систему.')
+    const terminal=next.branchEnd??next.branchStart
+    const target=linkedPoint(p,terminal)
+    if(target&&next.points.length===1&&terminal&&[0,1].includes(terminal.fraction)){
+      const size=segmentDiameter(target.parent,terminal.segment)
+      next={...next,layer:target.parent.layer,diameter:size,system:pressSystem(target.parent),joint:target.parent.joint,material:target.parent.material}
+      setDiameter(size)
     }
+    if(target&&pipeSystem(target.parent)!==pipeSystem(next))return notice('Системы труб не совпадают. Выберите совместимый трубопровод.')
+    if(target&&terminal&&[0,1].includes(terminal.fraction)&&!freePipeEnds(p,next.id).some(e=>e.branch.pipe===terminal.pipe&&e.branch.segment===terminal.segment&&e.branch.fraction===terminal.fraction))
+      return notice('Торец занят или закрыт.')
+
     for(const [a,i] of [[next.start,0],[next.end,next.points.length-2]] as const){
       if(!a)continue
       if(isPortTaken(p,a,next.id))return notice('Патрубок уже занят. Используйте ответвление на трубе.')
       const pin=anchored(p,a)
       const match=pin&&portMatch(next,pin.pin,segmentDiameter(next,Math.max(0,i)))
-      if(match?.status==='blocked')return notice(match.reason)
+      if(match?.status==='blocked'||match?.status==='unknown')return notice(match.reason)
     }
     if(draft&&plane.mode&&plane.mode!=='manual'&&(complete||plane.mode==='via'&&next.points.length>1)){
       const result=proposeRoute(p,draft,next,plane,diameter)
@@ -345,13 +378,15 @@ export default function App(){
   }
   function routePoint(at:Vec,anchor?:Anchor){
     if(!draft)return
-    const next=routeTo(p,draft,{at,anchor},workplane(p,plane),plane.snap,diameter)
+    const next=!plane.mode||plane.mode==='manual'?manualRoutePoint(p,draft,{at,anchor},diameter):routeTo(p,draft,{at,anchor},workplane(p,plane),plane.snap,diameter)
     acceptRoute(next,!!anchor&&draft.points.length>0)
   }
   function finishPipe(){
     if(!draft||draft.points.length<2)return notice('Укажите минимум две точки')
     if(p.layers.find(l=>l.id===draft.layer)?.locked)return notice('Выберите разблокированный слой')
-    const existing=p.pipes.some(l=>l.id===draft.id)
+    const previous=p.pipes.find(l=>l.id===draft.id)
+    if(previous&&previous.points.length===draft.points.length&&!draftHistory.current.length)return notice('Укажите точку продолжения трубы.')
+    const existing=!!previous
     const next={...p,pipes:existing?p.pipes.map(l=>l.id===draft.id?draft:l):[...p.pipes,draft]}
     for(const [a,i] of [[draft.start,0],[draft.end,draft.points.length-2]] as const){
       const match=anchored(p,a)
@@ -367,7 +402,10 @@ export default function App(){
     const collision=issues.find(w=>w.kind==='collision')
     if(block&&collision)return notice(collision.text)
     const missing=issues.find(w=>['geometry','compatibility','missing'].includes(w.kind))
-    if(missing&&!confirm(missing.text+' / Сохранить трассу с замечанием?'))return
+    const terminalIssue=issues.find(w=>w.kind==='compatibility'||
+      ['geometry','missing'].includes(w.kind)&&w.at&&[draft.start||draft.branchStart?draft.points[0]:undefined,draft.end||draft.branchEnd?draft.points.at(-1):undefined].some(at=>at&&distance(at,w.at!)<.5))
+    if(terminalIssue)return notice(terminalIssue.text)
+    if((collision||missing)&&!confirm([collision?.text,missing?.text,'Сохранить геометрию как черновик? Исправить можно через свойства участка.'].filter(Boolean).join('\n')))return
     s.commit(p=>p.pipes=next.pipes)
     select([draft.id]);setPartId(undefined);setDraft(undefined);draftHistory.current=[];setMode('select');setHighlight(!!collision)
     notice(collision?collision.text:'Трасса сохранена')
@@ -375,22 +413,33 @@ export default function App(){
   function rollbackDraft(){
     const last=draftHistory.current.pop()
     if(last)setDraft(last)
-    else if(draft?.points.length)setDraft(freshPipe())
-  }
-  function beginBranch(b:PipeLink){
-    const parent=linkedPoint(p,b)
-    if(!parent)return
-    if(p.layers.find(l=>l.id===parent.parent.layer)?.locked)return notice('Слой трубы заблокирован')
-    draftHistory.current=[]
-    setPartId(undefined);setMenu(undefined);setMode('pipe');setRoom(false)
-    setDraft({...freshPipe(),system:pressSystem(parent.parent),layer:parent.parent.layer,points:[parent.at],nodeIds:[uid()],branchStart:b})
-    if(mobile()){setLeft(false);setRight(false)}
+    else if(draft?.points.length&&!p.pipes.some(l=>l.id===draft.id))setDraft(freshPipe())
   }
   function continuePipe(l:Pipe){
     draftHistory.current=[]
-    setDiameter(segmentDiameter(l,l.points.length-2));setMode('pipe');setRoom(false);setMenu(undefined);setPartId(undefined)
+    if(l.end||l.branchEnd||l.ends?.[1]==='cap'||!freePipeEnds(p).some(e=>e.branch.pipe===l.id&&e.branch.fraction===1))return notice('Выберите свободный торец инструментом прокладки.')
+    setPlane(w=>({...w,mode:'manual'}));setDiameter(segmentDiameter(l,l.points.length-2));setMode('pipe');setRoom(false);setMenu(undefined);setPartId(undefined)
     setDraft({...structuredClone(l),points:pipePoints(p,l)})
     if(mobile()){setLeft(false);setRight(false)}
+  }
+  function startAtPort(unit:Unit,index:number){
+    if(!focus('pipe'))return
+    const anchor=anchorFor(unit,index)
+    if(isPortTaken(p,anchor))return notice('Патрубок уже занят.')
+    const pin=unit.item.ports[index]
+    const joined=p.pipes.find(l=>[l.start?.unit,l.end?.unit].includes(unit.id))
+    const layer=joined?.layer??pin.service??freshPipe().layer
+    const pipe=makeSmartPipe(p.layers.some(l=>l.id===layer&&!l.locked)?layer:freshPipe().layer,pin.diameter,pin.connectionSystem??inoxSystem)
+    const match=portMatch(pipe,pin,pin.diameter)
+    if(match.status==='blocked'||match.status==='unknown')return notice(match.reason)
+    if(diameters.includes(pin.diameter))setDiameter(pin.diameter)
+    setPlane(w=>({...w,mode:'manual'}))
+    draftHistory.current=[]
+    setDraft(manualRoutePoint(p,pipe,{at:portAt(unit,pin),anchor},pin.diameter))
+  }
+  function openTee(link?:PipeLink){
+    if(!focus('select'))return
+    setMenu(undefined);setTeeDialog({link})
   }
   function addInline(link:PipeLink,id:string){
     if(id==='fit-5'){
@@ -442,16 +491,16 @@ export default function App(){
   function redo(){s.redo();setHighlight(false)}
   useEffect(()=>{
     const fn=(e:KeyboardEvent)=>{
-      if((e.target as HTMLElement).closest('input,select,textarea,dialog,[contenteditable]')||panel||dimensionId||movePending)return
+      if((e.target as HTMLElement).closest('input,select,textarea,dialog,[contenteditable]')||panel||dimensionId||movePending||teeDialog)return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();return}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();s.version();notice('Версия проекта сохранена');return}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'&&page==='edit'){e.preventDefault();duplicate();return}
       if(page!=='edit')return
       if((e.metaKey||e.ctrlKey)&&e.code==='KeyC'&&selection.length){e.preventDefault();clipboard.current=captureAssembly(p,selection);notice('Скопировано в буфер редактора');return}
       if((e.metaKey||e.ctrlKey)&&e.code==='KeyV'&&clipboard.current){e.preventDefault();paste(clipboard.current);return}
-      if(e.key==='Escape'){if(menu){setMenu(undefined);return}focus('select');select([]);return}
+      if(e.key==='Escape'){if(menu){setMenu(undefined);return}if(mode==='pipe'){cancelPipe();return}focus('select');select([]);return}
       if(e.key==='Delete'||(e.key==='Backspace'&&mode!=='pipe')){e.preventDefault();remove();return}
-      if(e.key==='Enter'&&mode==='pipe'&&draft?.points.length){finishPipe();return}
+      if(e.key==='Enter'&&mode==='pipe'&&draft?.points.length){e.preventDefault();finishPipe();return}
       if(e.key==='Backspace'&&mode==='pipe'){e.preventDefault();rollbackDraft();return}
       if(e.key.toLowerCase()==='f'){frame();return}
       const tool=tools.find(t=>t[3].toLowerCase()===e.key.toLowerCase())
@@ -514,7 +563,7 @@ export default function App(){
   const preview=useMemo(()=>{
     if(!movePending)return p
     const next=plannedMove(movePending,false)
-    if(movePending.dimension)applyConstraints(next)
+    if(movePending.dimension)applyConstraints(next,p)
     return next
   },[p,movePending,selection])
   const previewWarning=useMemo(()=>{
@@ -522,7 +571,11 @@ export default function App(){
     const issues=additionalWarnings(preview)
     return (issues.find(w=>w.kind==='collision')??issues.find(w=>w.kind!=='unverified'))?.text
   },[preview,movePending])
-  const cameraOptions=useMemo(()=>view==='wall'?{...options,walls:'all',hiddenWalls:outline(p.room).map((_,i)=>i).filter(i=>i!==wall)}:options,[options,view,wall,p.room.outline,p.room.width,p.room.depth])
+  const cameraOptions=useMemo(()=>{
+    const scene={...options,hiddenUnits}
+    if(view==='wall')return {...scene,walls:options.walls==='none'?'none':'all',hiddenWalls:outline(p.room).map((_,i)=>i).filter(i=>i!==wall||options.hiddenWalls.includes(i))}
+    return view==='3d'?{...scene,perspective:true}:scene
+  },[options,hiddenUnits,view,wall,p.room.outline,p.room.width,p.room.depth])
   return <div className={'app studio2 '+(compact?'compact-mode ':'')+(options.presentation&&page==='edit'?'presentation-mode':'')}>
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Layers3 size={24} strokeWidth={1.9}/></div><div><strong>BOILER ROOM</strong><span>STUDIO <small>CAD</small></span></div></div>
@@ -554,26 +607,28 @@ export default function App(){
           <IconButton label="Повторить" disabled={!s.future.length} onClick={redo}><Redo2 size={18}/></IconButton>
           <i className="divider"/>
           <IconButton label="Дерево проекта" onClick={()=>setPanel('tree')}><Layers3 size={18}/></IconButton>
-          <button aria-label="Помещение"  className={'tool-text '+(room?'active':'')} onClick={()=>{setMode('select');setDraft(undefined);setRoom(!room);openRight()}}><House size={17}/> <span>Помещение</span></button>
+          <button aria-label="Помещение"  className={'tool-text '+(room?'active':'')} onClick={()=>{if(!focus('select'))return;setRoom(!room);openRight()}}><House size={17}/> <span>Помещение</span></button>
         </div>
         <div className="tools" aria-label="Инструменты сцены">{tools.map(([k,n,Icon,shortcut])=><IconButton key={k} label={n+' ('+shortcut+')'} active={mode===k&&!room} onClick={()=>focus(k)}><Icon size={18}/></IconButton>)}</div>
         <div className="tool-end">
-          <IconButton label={step?'Отключить привязку':'Включить привязку'} active={!!step} onClick={()=>{if(step){rememberStep(step);setStep(0)}else setStep(savedStep)}}><Magnet size={17}/></IconButton>
+          <IconButton label={freeMovement?'Включить привязки':'Свободное перемещение'} active={!freeMovement} onClick={()=>setFreeMovement(v=>!v)}><Magnet size={17}/></IconButton>
           <div className="toolbar-select"><select aria-label="Шаг привязки" value={step} onChange={e=>setStep(+e.target.value)}>{[0,1,5,10,25,50,100].map(v=><option key={v} value={v}>{v?v+' mm':'Выкл.'}</option>)}</select><ChevronDown size={12}/></div>
+          <IconButton label="Добавить тройник" onClick={()=>openTee()}><GitBranch size={17}/></IconButton>
           <i className="divider"/>
           <IconButton label="Проверить геометрию" className={warnings.length&&highlight?'has-warnings':''} onClick={verify}><TriangleAlert size={17}/></IconButton>
           <IconButton label="Полноэкранная рабочая область" active={compact} onClick={toggleFull}><Expand size={17}/></IconButton>
           <IconButton className="wide-tool" label="Свернуть инструменты" onClick={()=>setToolbar(false)}><PanelBottomClose size={17}/></IconButton>
         </div>
       </div>:<div className="collapsed-bar"><button className="subtle" onClick={()=>setToolbar(true)}><PanelBottomClose size={16}/> Инструменты</button></div>}
-      <div className={'workspace '+(!left||compact||options.presentation?'no-left ':'')+(!right||compact||options.presentation?'no-right':'')}>
-        {left&&!compact&&!options.presentation&&<CatalogPanel p={p} library={s.library} onAdd={add} onLibrary={()=>setPanel('library')} close={()=>setLeft(false)} tab={tab} setTab={setTab} commit={s.commit}/>}
+      <div className={'workspace cad-workspace '+(!left||compact||options.presentation?'no-left ':'')+(!right||compact||options.presentation?'no-right':'')}
+        style={{'--cad-left':panelWidth.left+'px','--cad-right':panelWidth.right+'px'} as CSSProperties}>
+        {left&&!compact&&!options.presentation&&<CatalogPanel resize={<PanelResize side="left" width={panelWidth.left} resize={resizePanel}/>} p={p} library={s.library} onAdd={add} onLibrary={()=>setPanel('library')} close={()=>setLeft(false)} tab={tab} setTab={setTab} commit={s.commit}/>}
         <main className={'viewport '+(mode==='pipe'||mode==='measure'?'precision':'')}>
           <Scene p={preview} moveAxis={moveAxis} rotation={mode==='rotate'?rotation:undefined} cameraRevision={s.remoteGeneration} onRotationAngle={(axis,angle)=>setRotationReadout({axis,angle})} suspended={!!sceneError} onDimension={editDimension} onDimensionShift={shiftDimension} onPlace={onPlace} onView={setView} selected={selection} selectedPart={partId} options={cameraOptions} mode={mode} view={view} wall={wall}
-            draft={draft} plane={plane} drawDiameter={diameter} step={step} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
+            draft={draft} plane={activePlane} snaps={activeSnaps} drawDiameter={diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
             onPick={onPick} onRoute={acceptRoute} onTransform={transform} onTransformPreview={previewMove} onApi={s=>api.current=s} onError={setSceneError}/>
-          {sceneError&&<CadFallback p={preview} moveAxis={moveAxis} onTransform={transform} onNavigate={(z,c)=>{setFallbackZoom(z);setFallbackCenter(c)}} zoom={fallbackZoom} center={fallbackCenter} view={view} options={cameraOptions} mode={mode} step={step} selected={selection} item={fallbackItem}
-            onEditDimension={editDimension} onDimensionShift={shiftDimension} surfaceMeasure={surfaceMeasure} measurement={measure} onPlace={onPlace} onPick={onPick} onCancel={()=>setFallbackItem(null)} draft={draft} plane={plane} diameter={diameter} onRoute={acceptRoute}/>}
+          {sceneError&&<CadFallback p={preview} wall={wall} moveAxis={moveAxis} invalid={invalid} onTransform={transform} onNavigate={(z,c)=>{setFallbackZoom(z);setFallbackCenter(c)}} zoom={fallbackZoom} center={fallbackCenter} view={view} options={cameraOptions} mode={mode} snaps={activeSnaps} step={activeStep} selected={selection} item={fallbackItem}
+            onEditDimension={editDimension} onDimensionShift={shiftDimension} surfaceMeasure={surfaceMeasure} measurement={measure} onPlace={onPlace} onPick={onPick} onCancel={()=>setFallbackItem(null)} draft={draft} plane={activePlane} diameter={diameter} onRoute={acceptRoute}/>}
           <div className="view-head">
             <div className="view-caption"><div><Box size={16}/><strong>Монтажное пространство</strong></div><span>{roomText}</span></div>
             <div className="view-actions">
@@ -584,9 +639,9 @@ export default function App(){
             </div>
           </div>
           {view==='wall'&&<div className="wall-view"><Select label="Стена" value={String(wall)} options={outline(p.room).map((_,i)=>({value:String(i),label:'Стена '+(i+1)}))} onChange={v=>setWall(+v)}/></div>}
-          {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{!path.length?'Коснитесь патрубка или участка':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
+          {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{!path.length?'Укажите начало на плоскости, патрубке или торце':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
           <PipeRibbon rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={plane} setPlane={setPlane} diameter={diameter} setDiameter={setDiameter}
-            undo={rollbackDraft} finish={finishPipe} cancel={()=>focus('select')} details={()=>right?setRight(false):openRight()} more={right} press={()=>setPanel('press')}/>
+            undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={()=>right?setRight(false):openRight()} more={right} press={()=>setPanel('press')}/>
           </>}
           {(mode==='select'||mode==='move')&&selectedUnit&&!options.presentation&&<div className="cad-mobile-context" aria-label="Действия с оборудованием">
             <IconButton label="Пространственный поворот" onClick={()=>focus('rotate')}><RotateCw size={18}/></IconButton>
@@ -657,7 +712,7 @@ export default function App(){
             </details>
           </div>}
           {mode==='insert'&&!menu&&<div className="route-state"><Wrench size={15}/> Нажмите на прямой участок трубы</div>}
-          {menu&&<InlineMenu x={menu.x} y={menu.y} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} branch={()=>beginBranch(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
+          {menu&&<InlineMenu x={menu.x} y={menu.y} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} branch={()=>openTee(menu.link)} tee={()=>openTee(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
           {mode==='measure'&&<div className="mode-banner measure-controls"><Ruler size={16}/>
             <button className="subtle" title="Переключить ось или поверхность трубы" onClick={()=>{setSurfaceMeasure(v=>!v);setMeasure([])}}>{surfaceMeasure?'Поверхность':'Оси труб'}</button>
             {measure.length===2?<><strong>{fmt(measureAxis===undefined?distance(measure[0],measure[1]):Math.abs(measure[0][measureAxis]-measure[1][measureAxis]))} мм</strong>
@@ -685,12 +740,12 @@ export default function App(){
             <div className="view-buttons"><IconButton label="Режим отображения" onClick={()=>setPanel('settings')}><Layers3 size={17}/></IconButton><i className="divider"/><IconButton label="Фокус на выбранном" disabled={!selection.length} onClick={focusSelected}><Crosshair size={16}/></IconButton><IconButton label="Уменьшить" onClick={()=>zoom(.84)}><Minus size={17}/></IconButton><IconButton label="Увеличить" onClick={()=>zoom(1.19)}><Plus size={17}/></IconButton><IconButton label="Вписать сцену (F)" onClick={frame}><Maximize size={16}/></IconButton></div>
           </div>
         </main>
-        {right&&!compact&&!options.presentation&&<Inspector p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}}>
+        {right&&!compact&&!options.presentation&&<Inspector resize={<PanelResize side="right" width={panelWidth.right} resize={resizePanel}/>} p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}} routeFrom={startAtPort} spin={(u,n)=>{const q=spinTee(u,n);transform(q.id,q.at,q.angle,q.orientation,n)}}>
           {mode==='pipe'&&draft?<DraftFields p={p} draft={draft} plane={plane} setPlane={setPlane} d={diameter} setD={setDiameter}
             commit={fn=>setDraft(l=>{if(!l)return;const x=structuredClone(l);fn(x);return x})} rewrite={replaceDraft} routePoint={routePoint} finish={finishPipe}/>:
             !room&&selectedPipe?<PipeInspector p={p} pipe={selectedPipe} network={network} commit={guardedChange} partId={partId}
-              choosePart={setPartId} onParallel={()=>setPanel('parallel')} onBranch={()=>beginBranch(pipeSpot?.pipe===selectedPipe.id?pipeSpot:{pipe:selectedPipe.id,segment:0,fraction:.5})}
-              onContinue={()=>continuePipe(selectedPipe)} onInsert={()=>focus('insert')} remove={remove} notice={notice}/>:undefined}
+              choosePart={setPartId} onParallel={()=>setPanel('parallel')} onBranch={()=>openTee(pipeSpot?.pipe===selectedPipe.id?pipeSpot:{pipe:selectedPipe.id,segment:0,fraction:.5})}
+              onCopy={duplicate} onContinue={()=>continuePipe(selectedPipe)} onInsert={()=>focus('insert')} remove={remove} notice={notice}/>:undefined}
         </Inspector>}
       </div>
       {toolbar&&<nav className="mobile-dock" aria-label="Мобильные инструменты">
@@ -766,6 +821,17 @@ export default function App(){
       <label className="toggle-row">Перспективная камера в 3D<input type="checkbox" checked={!!options.perspective} onChange={e=>option('perspective',e.target.checked)}/></label>
       <label className="toggle-row">Показать пол<input type="checkbox" checked={options.floor!==false} onChange={e=>option('floor',e.target.checked)}/></label>
       <button className="subtle full" onClick={()=>setPanel('press')}><Wrench size={16}/> Пресс-системы и диаметры</button>
+      <details className="detail"><summary>Привязки</summary>
+        <label className="toggle-row">Свободное перемещение<input type="checkbox" checked={freeMovement} onChange={e=>setFreeMovement(e.target.checked)}/></label>
+        {(Object.keys(snapLabels) as (keyof CadSnaps)[]).map(key=><label key={key} className="toggle-row">{snapLabels[key]}
+          <input type="checkbox" checked={snaps[key]} disabled={freeMovement} onChange={e=>setSnaps(v=>({...v,[key]:e.target.checked}))}/>
+        </label>)}
+      </details>
+      <details className="detail"><summary>Видимость оборудования</summary>
+        {p.units.map(u=><label key={u.id} className="toggle-row">{pName(u)}
+          <input type="checkbox" checked={!hiddenUnits.includes(u.id)} onChange={e=>setHiddenUnits(ids=>e.target.checked?ids.filter(id=>id!==u.id):[...ids,u.id])}/>
+        </label>)}
+      </details>
       <Select label="Стены" value={options.walls} options={[{value:'auto',label:'Автоматически скрывать передние'},{value:'cut',label:'Монтажный разрез'},{value:'all',label:'Показать все'},{value:'ghost',label:'Прозрачные'},{value:'none',label:'Скрыть'}]} onChange={v=>option('walls',v)}/>
       <div className="hidden-walls">{outline(p.room).map((_,i)=><label key={i}><input type="checkbox" checked={!options.hiddenWalls.includes(i)} onChange={e=>option('hiddenWalls',e.target.checked?options.hiddenWalls.filter(n=>n!==i):[...options.hiddenWalls,i])}/> Стена {i+1}</label>)}</div>
       <Select label="Содержимое" value={options.only} options={[{value:'all',label:'Вся сцена'},{value:'pipes',label:'Только трубы'},{value:'equipment',label:'Только оборудование'}]} onChange={v=>option('only',v)}/>
@@ -785,12 +851,23 @@ export default function App(){
       {tools.map(([,n,,k])=><p key={k}><b>{n}</b><kbd>{k}</kbd></p>)}
       <p><b>Вписать сцену</b><kbd>F</kbd></p>
     </div></Modal>}
+    {teeDialog&&<TeeDialog p={p} plane={plane} link={teeDialog.link} close={()=>setTeeDialog(undefined)} onApply={(unit,spec,spin)=>{
+      const linked=teeDialog.link
+      const result=linked?insertTee(p,linked,spec,spin):{project:{...p,units:[...p.units,unit]},unit}
+      if(!result.project||!result.unit)return result.reason??'Тройник не установлен.'
+      const collision=additionalWarnings(result.project).find(w=>w.kind==='collision')
+      if(collision&&block)return collision.text
+      s.commit(d=>{d.units=result.project!.units;d.pipes=result.project!.pipes;d.dimensions=result.project!.dimensions})
+      select([result.unit.id]);setTeeDialog(undefined);openRight()
+      if(collision)setHighlight(true)
+      notice(collision?.text??'Тройник установлен. В свойствах можно начать трубу от свободного патрубка.')
+    }}/>}
     {movePending&&<div className="cad-veil" onKeyDown={e=>{if(e.key==='Escape')setMovePending(undefined)}}><div role="dialog" aria-label="Перемещение оборудования" className="cad-pending">
       <strong>{movePending.orientation?'Предпросмотр поворота':'Предпросмотр подключений'}</strong>
       <span>{previewWarning||(movePending.orientation?'Проверьте положение и подключённые трубы':'Проверьте новую трассу перед применением')}</span>
       {movePending.orientation&&<span>Допустимость монтажного положения проверяется по паспорту изделия.</span>}
       <div><button autoFocus className="subtle" onClick={()=>{setMovePending(undefined);select([...selection])}}>Отмена</button>
-      {!movePending.dimension&&!movePending.orientation&&<button className="subtle" onClick={()=>applyMove(movePending,true)}>Отсоединить трубы</button>}
+      {!movePending.dimension&&p.pipes.some(l=>[l.start?.unit,l.end?.unit].includes(movePending.id))&&<button className="subtle" onClick={()=>applyMove(movePending,true)}>Отсоединить трубы</button>}
       <button className="primary" onClick={()=>applyMove(movePending,false)}>{movePending.orientation?'Применить поворот':'Перестроить соединения'}</button></div>
     </div></div>}
     {toast&&<div className="toast" role="status"><span>{toast}</span><IconButton label="Закрыть уведомление" onClick={()=>setToast('')}><X size={16}/></IconButton></div>}

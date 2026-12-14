@@ -37,7 +37,7 @@ export type Item = {
   zones?:ServiceZone[]; mountingReferences?:MountingReference[]; revision?:number; drawing?:string; accessory?:Item[]; purchase?:'assembly'|'components';
   sizeProfiles?:SizeProfile[]; activeSizeProfile?:string; evidence?:Evidence[];
 }
-export type Unit = { id: string; item: Item; at: Vec; angle: number; orientation?:Orientation; locked?: boolean; name?: string; groupId?:string; wallLock?:{wall:number;gap:number} }
+export type Unit = { id: string; item: Item; at: Vec; angle: number; orientation?:Orientation; locked?: boolean; axisLocks?:[boolean,boolean,boolean]; teeSpin?:number; name?: string; groupId?:string; wallLock?:{wall:number;gap:number} }
 export type Layer = { id: string; name: string; color: string; visible: boolean; locked?: boolean }
 export type Anchor = { unit: string; port: number; portId?:string }
 export type PipeLink = { pipe: string; segment: number; fraction: number }
@@ -54,7 +54,7 @@ export type FittingEdit = {spec?:string; skip?:boolean; kind?:FittingKind}
 export type Pipe = {
   id: string; name: string; layer: string; points: Vec[]; start?: Anchor; end?: Anchor; branchStart?: PipeLink; branchEnd?: PipeLink; diameter: number; dn: number;
   material: string; maker: string; series: string; color: string; insulation: number; price: number; joint: string; fittings: string; connectors?: boolean;
-  smart?:boolean; system?:string; diameters?:number[]; nodeIds?:string[]; inline?:InlinePart[]; ends?:['none'|'cap'|'union','none'|'cap'|'union'];
+  smart?:boolean; manual?:true; system?:string; diameters?:number[]; nodeIds?:string[]; inline?:InlinePart[]; ends?:['none'|'cap'|'union','none'|'cap'|'union'];
   parallel?:{parent:string;start:number;end:number;distance:number;direction:Vec;whole?:boolean;nodes?:string[]};
   wallThickness?:number; wallSource?:string;
   fittingsAt?:Record<string,FittingEdit>; flow?:'forward'|'reverse'; label?:string;

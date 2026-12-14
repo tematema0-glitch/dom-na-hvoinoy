@@ -5,10 +5,10 @@ import { type Item, type Unit, type PipeLink, type Vec, type Project, normalizeE
 import { type SceneOptions, unitGeometry, vec, disposeGenerated } from './geometry'
 import { type Mode, type Pick, type View } from './scene'
 import {
-  type MouseRay, type Placement, type PlacementLink, type Projection, dragType, wallMounted,
+  type CadSnaps, type MouseRay, type Placement, type PlacementLink, type Projection, dragType, wallMounted,
   surfacePlacement, alignPlacement, mountingWall, rayIntersection, socketPlacements, movementDistances
 } from './cadPlacement'
-import { add, sub, mul, dot, axes, clamp, norm } from './routing'
+import { add, sub, mul, dot, axes, clamp, norm, workplane, type Workplane } from './routing'
 import { inlineCatalog } from './engineering'
 import { check } from './validation'
 
@@ -20,7 +20,7 @@ export type PlacementEvents = {
 
 type PlacementState = PlacementEvents & {
   p: Project
-  moveAxis?: number; mode: Mode; view: View; wall: number; options: SceneOptions; step: number; selected: string[]
+  moveAxis?: number; snaps:CadSnaps; plane?:Workplane; mode: Mode; view: View; wall: number; options: SceneOptions; step: number; selected: string[]
 }
 
 type Input = {
@@ -165,29 +165,30 @@ export function installPlacement(input:Input) {
     draw()
   }
 
-  function moveExisting(u:Unit,start:Gesture,ray:MouseRay,step:number):Placement|undefined{
-    const {p,view}=props()
+  function moveExisting(u:Unit,start:Gesture,ray:MouseRay,step:number,noSnap:boolean):Placement|undefined{
+    const {p,view,snaps,plane}=props()
     const front=norm(world(input.camera().getWorldDirection(new T.Vector3())))
     const wall=mountingWall(p.room,u)
     const normal=axis!==undefined ? norm(sub(front,mul(axes[axis],dot(front,axes[axis])))) :
-      wall&&wallMounted(u.item)&&view!=='top' ? wall.inward : axes[1]
+      !noSnap&&snaps.mount&&plane?workplane(p,plane).n:!noSnap&&snaps.walls&&wall&&wallMounted(u.item)&&view!=='top' ? wall.inward : front
     const workNormal=Math.abs(dot(normal,ray.direction))>.05?normal:front
     const first=rayIntersection(start.ray,u.at,workNormal)
     const next=rayIntersection(ray,u.at,workNormal)
     if(!first||!next)return
     const delta=sub(next,first)
     const snap=(n:number)=>step?Math.round(n/step)*step:n
-    const mounted=wall&&wallMounted(u.item)&&view!=='top'&&axis===undefined
+    const mounted=!noSnap&&!snaps.mount&&snaps.walls&&wall&&wallMounted(u.item)&&view!=='top'&&axis===undefined
     const at=mounted?
       add(u.at,add(mul(wall.tangent,snap(dot(delta,wall.tangent))),[0,snap(delta[1]),0])):
       u.at.map((n,i)=>axis!==undefined&&axis!==i?n:n+snap(delta[i])) as Vec
-    return {unit:{...u,at},caption:axis!==undefined?'По оси '+axisKey[axis].toUpperCase():'Перемещение'}
+    const result=at.map((n,i)=>u.axisLocks?.[i]?u.at[i]:n) as Vec
+    return {unit:{...u,at:result},caption:axis!==undefined?'По оси '+axisKey[axis].toUpperCase():step?'Сетка '+step+' мм':'Перемещение'}
   }
 
   function update(){
     frame=0
     if(!source||!cursor)return
-    const {p,view,wall}=props(),q=cursor
+    const {p,view,wall,snaps}=props(),q=cursor
     const step=q.noSnap?0:props().step
     const r=canvas.getBoundingClientRect()
     const x=q.x-r.left,y=q.y-r.top
@@ -202,7 +203,7 @@ export function installPlacement(input:Input) {
     const radius=q.touch?24:14
     const tolerance=clamp(radius*100/Math.max(1,px(100)),1,140)
     const choices: Placement[]=[]
-    if(adding&&step&&face==='auto'){
+    if(adding&&snaps.ports&&!q.noSnap&&face==='auto'){
       choices.push(...socketPlacements(p,source,project,x,y,radius))
       if(inlineCatalog.includes(source.item.id)||['valve','pump','filter'].includes(source.item.shape)){
         const hit=input.pick(q.x,q.y,q.touch,true)
@@ -216,12 +217,12 @@ export function installPlacement(input:Input) {
         }
       }
     }
-    const free=face==='floor'
+    const free=face==='floor'||face==='auto'&&(!snaps.walls||q.noSnap)
     const surface=adding?surfacePlacement(p,free?{...source,at:[0,0,0]}:source,ray,step,view==='wall'?wall:undefined,free,face==='ceiling'):
-      gesture&&moveExisting(source,gesture,ray,step)
+      gesture&&moveExisting(source,gesture,ray,step,q.noSnap)
     if(surface){
-      if(free)surface.caption='Пол'
-      const candidate=step&&face!=='ceiling'?alignPlacement(p,surface,tolerance,axis):surface
+      if(face==='floor')surface.caption='Пол'
+      const candidate=!q.noSnap&&face!=='ceiling'?alignPlacement(p,surface,tolerance,axis,snaps):surface
       if(axis!==undefined)candidate.caption='Ось '+axisKey[axis].toUpperCase()+' · '+candidate.caption
       choices.push(candidate)
     }

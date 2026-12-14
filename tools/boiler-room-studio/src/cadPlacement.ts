@@ -1,9 +1,9 @@
 import { unitPoint } from './orientation'
 import {
-  type Anchor, type Item, type PipeLink, type Project, type Unit, type Vec, type Port, type Room,
-  anchorFor, diametersFor, makeSmartPipe, dimensionPoint, distance, fmt, inRoom, lerp, outline, pName, portAt, portVector, unitBounds,
+  type Anchor, type Item, type PipeLink, type Project, type Unit, type Pipe, type Vec, type Port, type Room,
+  anchorFor, diametersFor, makeSmartPipe, dimensionPoint, distance, fmt, inRoom, lerp, outline, pName, portAt, portVector, pipePoints, unitBounds,
 } from './model'
-import { add, axes, clamp, dot, mul, norm, sub } from './routing'
+import { add, axes, clamp, dot, mul, norm, snapOnPlane, sub, type Plane } from './routing'
 import { portMatch } from './connections'
 import { isPortTaken } from './topology'
 import { lowestCeiling } from './roomShape'
@@ -84,7 +84,7 @@ export function mountingWall(room:Room,unit:Unit) {
 }
 
 function quantize(n: number, step: number) {
-  return step > 0 ? Math.round(n / step) * step : Math.round(n * 100) / 100
+  return step > 0 ? Math.round(n / step) * step : n
 }
 
 function orientToWall(u: Unit, wall: Wall, hit: Vec, floorHeight: number, step: number): Unit {
@@ -129,7 +129,7 @@ export function surfacePlacement(p: Project, unit: Unit, ray: MouseRay, step: nu
   const at: Vec = [quantize(q[0],step),level,quantize(q[2],step)]
   const result = {...unit,at}
   const b = unitBounds(result)
-  for (const k of [0,2] as const) {
+  if(!free)for (const k of [0,2] as const) {
     const extent = k === 0 ? p.room.width : p.room.depth
     result.at[k] += Math.max(-b.lo[k],0) - Math.max(b.hi[k]-extent,0)
   }
@@ -150,15 +150,61 @@ export function closestGuide(p: Project, at: Vec, tolerance: number) {
   return best
 }
 
-export function alignPlacement(p:Project, placement:Placement, tolerance:number, axis?:number):Placement {
+export const snapLabels={
+  grid:'Координатная сетка',walls:'Стены',axes:'Оси оборудования',centers:'Центры оборудования',ports:'Патрубки',
+  ends:'Торцы труб',mount:'Монтажная плоскость при перемещении',directions:'Параллельно и перпендикулярно',angles:'Углы 45°',
+  guides:'Направляющие',
+}
+export type CadSnaps=Record<keyof typeof snapLabels,boolean>
+export const defaultSnaps:CadSnaps={grid:true,walls:false,axes:false,centers:false,ports:true,ends:true,mount:false,directions:false,angles:false,guides:false}
+
+export function routePlaneSnap(p:Project,at:Vec,plane:Plane,active:CadSnaps,step:number,tolerance:number,draft?:Pipe){
+  const flatten=(q:Vec)=>sub(q,mul(plane.n,dot(sub(q,plane.origin),plane.n)))
+  const choices:{at:Vec;label:string;error:number}[]=[]
+  const addSnap=(pt:Vec,label:string)=>{const error=distance(pt,at);if(error<=tolerance)choices.push({at:pt,label,error})}
+  if(active.walls)for(const wall of cadWalls(p.room)){
+    const projectedNormal=sub(wall.inward,mul(plane.n,dot(plane.n,wall.inward))),scale=dot(projectedNormal,wall.inward)
+    if(scale<1e-8)continue
+    const point=sub(at,mul(projectedNormal,dot(sub(at,wall.a),wall.inward)/scale))
+    const along=dot(sub(point,wall.a),wall.tangent)
+    if(along>=-tolerance&&along<=wall.length+tolerance)addSnap(point,'Стена '+(wall.index+1))
+  }
+  if(active.axes||active.centers)for(const u of p.units){
+    const center=flatten(unitPoint(u,[0,u.item.size[1]/2,0]))
+    if(active.centers)addSnap(center,'Центр · '+pName(u))
+    if(active.axes)for(const axis of unitBounds(u).axes??[]){
+      const direction=norm(sub(axis,mul(plane.n,dot(axis,plane.n))))
+      if(dot(direction,direction)>.5)addSnap(add(center,mul(direction,dot(sub(at,center),direction))),'Ось · '+pName(u))
+    }
+  }
+  if(active.guides){
+    const guide=closestGuide(p,at,tolerance)
+    if(guide)addSnap(flatten(guide),'Направляющая')
+  }
+  if(draft&&(active.directions||active.angles)){
+    const points=pipePoints(p,draft),last=points.at(-1),before=points.at(-2)
+    if(last){
+      const origin=flatten(last),delta=sub(at,origin),dir=before?sub(origin,flatten(before)):plane.u
+      const base=Math.atan2(dot(dir,plane.v),dot(dir,plane.u)),angle=Math.atan2(dot(delta,plane.v),dot(delta,plane.u))
+      const quantum=(active.angles?45:90)*Math.PI/180,heading=base+Math.round((angle-base)/quantum)*quantum
+      const axis=add(mul(plane.u,Math.cos(heading)),mul(plane.v,Math.sin(heading)))
+      addSnap(add(origin,mul(axis,dot(delta,axis))),active.angles?'Угол '+fmt((heading-base)*180/Math.PI)+'°':'Параллельно / перпендикулярно')
+    }
+  }
+  const best=choices.sort((a,b)=>a.error-b.error)[0]
+  if(best)return best
+  return active.grid&&step?{at:snapOnPlane(at,plane,step),label:'Сетка '+step+' мм'}:{at}
+}
+
+export function alignPlacement(p:Project, placement:Placement, tolerance:number, axis?:number,active:CadSnaps=defaultSnaps):Placement {
   const unit=placement.unit
   const at=[...unit.at] as Vec
   const bounds=unitBounds(unit)
   const wall=mountingWall(p.room,unit)
   const flush=wall && wallMounted(unit.item) && Math.abs(wallDistance(wall,at)-unit.item.size[2]/2)<.1
-  const movable=(k:number) => (axis===undefined || axis===k) &&
+  const movable=(k:number) => !unit.axisLocks?.[k]&&(axis===undefined || axis===k) &&
     (!flush || Math.abs(wall.inward[k])<.001) && (k!==1 || unit.at[1]>.01)
-  const guide=closestGuide(p,at,tolerance)
+  const guide=active.guides?closestGuide(p,at,tolerance):undefined
   if(guide && guide.every((n,k)=>movable(k)||Math.abs(n-at[k])<.001)) {
     return {...placement,unit:{...unit,at:guide},caption:'Направляющая',guide:[at,guide]}
   }
@@ -169,13 +215,9 @@ export function alignPlacement(p:Project, placement:Placement, tolerance:number,
     for (const neighbor of p.units) {
       if(neighbor.id===unit.id)continue
       const other=unitBounds(neighbor)
-      const candidates:[number,string][]=[
-        [(other.lo[k]+other.hi[k]-bounds.lo[k]-bounds.hi[k])/2,'Общая ось'],
-        [other.lo[k]-bounds.lo[k],'По краю'],
-        [other.hi[k]-bounds.hi[k],'По краю'],
-        [other.hi[k]-bounds.lo[k],'Вплотную'],
-        [other.lo[k]-bounds.hi[k],'Вплотную'],
-      ]
+      const candidates:[number,string][]=[]
+      if(active.axes)candidates.push([neighbor.at[k]-unit.at[k],'Монтажная ось'])
+      if(active.centers)candidates.push([(other.lo[k]+other.hi[k]-bounds.lo[k]-bounds.hi[k])/2,'Центр корпуса'])
       for(const [delta,label] of candidates){
         if(Math.abs(delta)>=best)continue
         best=Math.abs(delta)

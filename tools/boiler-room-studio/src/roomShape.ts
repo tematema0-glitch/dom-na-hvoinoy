@@ -1,6 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three'
 import { type Partition, type Point, type Room, type Vec, inRoom, lerp, outline } from './model'
-import { cross2, dist2, distanceToLine, edges, inside } from './house'
+import { box2, cross2, dist2, distanceToLine, edges, inside, validPolygon } from './house'
 
 /** In a profile, each station is [fraction along the slope axis, height in mm]. */
 export type Roof =
@@ -246,6 +246,12 @@ export function openingError(room: Room) {
       o.sill<other.sill+other.height && o.sill+o.height>other.sill))
       return label+' · пересечение с другим проёмом на стене '+(o.wall+1)+'.'
   }
+}
+
+export function validRoomContour(poly:Point[]){
+  if(!validPolygon(poly))return false
+  const box=box2(poly)
+  return box.right-box.x>=250&&box.back-box.z>=250&&edges(poly).every(([a,b])=>dist2(a,b)>=20)
 }
 
 export function roomWithContour(r: Room, outline: Point[]): Room {

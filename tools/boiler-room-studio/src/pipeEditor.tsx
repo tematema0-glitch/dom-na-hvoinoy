@@ -49,7 +49,7 @@ function RoutePreview({before,after,view}:{before:Vec[];after:Vec[];view:View}){
 
 type Props={p:Project;pipe:Pipe;focus:number;onClose:()=>void;commit:(change:(next:Project)=>void)=>void}
 export function PipeEditor({p,pipe,focus,onClose,commit}:Props){
-  const [action,setAction]=useState<Edit>(focus<0?'route':'move')
+  const [action,setAction]=useState<Edit>(focus<0&&!pipe.manual?'route':'move')
   const [i,setSegment]=useState(Math.max(focus,0))
   const [axis,setAxis]=useState('Y+'),[gap,setGap]=useState(200),[margin,setMargin]=useState(200)
   const [slope,setSlope]=useState(0),[option,setOption]=useState(0)

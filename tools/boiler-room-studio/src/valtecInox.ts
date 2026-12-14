@@ -166,6 +166,11 @@ const threaded:[string,number,string,number][]=[
 ]
 export const inoxFittingCount=elbows90.length+elbows45.length+tees.length+couplings.length+threaded.length
 
+export function inoxTees(runDiameter?:number){
+  return tees.filter(([,d])=>runDiameter===undefined||runDiameter===d)
+    .map(([,d,arm,e])=>inoxMatch('tee',[d,e,arm])!)
+}
+
 export function inoxMatch(kind:FittingKind,diameters:number[],nominal?:string):FittingSpec|undefined {
   const [d,e,arm]=diameters
   function build(sku:string,faces:number[],provisional=false):FittingSpec {

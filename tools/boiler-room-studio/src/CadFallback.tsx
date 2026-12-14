@@ -2,26 +2,28 @@ import { useLayoutEffect,useMemo,useRef,useState,type PointerEvent } from 'react
 import { type Item,type Point,type Project,type Unit,type Vec,anchorFor,segmentDiameter,outline,pName,pipePoints,portAt,uid,unitBounds,unitVertices } from './model'
 import { type Mode,type Pick,type View } from './scene'
 import { type SceneOptions } from './geometry'
-import { type MouseRay,type Placement,rayIntersection,surfacePlacement,nearestWall,wallMounted } from './cadPlacement'
+import { type MouseRay,type Placement,rayIntersection,surfacePlacement,nearestWall,wallMounted,routePlaneSnap,type CadSnaps } from './cadPlacement'
 import { ceilingAt,roofMesh } from './roomShape'
 import { CadDimensions,type CadOverlay,type DragPart } from './cadDimensions'
-import { type Workplane,add,cross,dot,mul,norm,routeTo,snapOnPlane,sub,workplane } from './routing'
+import { type Workplane,add,cross,dot,freePipeEnds,intersectWorkplane,manualRoutePoint,mul,norm,routeTo,snapOnPlane,sub,workplane } from './routing'
 import { navigateProjection,snapDrag,type ScreenNavigation } from './cadGesture'
 import { portMatch } from './connections'
+import { check } from './validation'
 import { isPortTaken } from './topology'
 import type { Pipe,PipeLink } from './model'
 
-function projection(view:View){
+function projection(view:View,wallPlane:ReturnType<typeof workplane>){
   const front=([x,y]:Vec):Point=>[x,-y],top=([x,,z]:Vec):Point=>[x,z]
   const transforms:Partial<Record<View,(v:Vec)=>Point>>={
-    top,front,wall:front,back:([x,y])=>[-x,-y],left:([,y,z])=>[-z,-y],right:([,y,z])=>[z,-y]
+    top,bottom:([x,,z])=>[x,-z],front,wall:v=>[dot(v,cross(wallPlane.v,wallPlane.n)),-v[1]],back:([x,y])=>[-x,-y],left:([,y,z])=>[z,-y],right:([,y,z])=>[-z,-y]
   }
   const screen=transforms[view]??(([x,y,z]:Vec):Point=>[x-z*.66,(x+z)*.34-y])
   const [a,b,c]=[[1,0,0],[0,1,0],[0,0,1]].map(v=>screen(v as Vec))
   const u:Vec=[a[0],b[0],c[0]],v:Vec=[a[1],b[1],c[1]]
   let n=norm(cross(u,v))
   // Return the ray from the visible side of the projected drawing.
-  if(dot(n,[view==='left'?-1:1,1,view==='back'?-1:1])<0)n=mul(n,-1)
+  const face:Vec=view==='wall'?wallPlane.n:view==='left'?[-1,0,0]:view==='right'?[1,0,0]:view==='top'?[0,1,0]:view==='bottom'?[0,-1,0]:view==='back'?[0,0,-1]:[1,1,1]
+  if(dot(n,face)<0)n=mul(n,-1)
   const ray=(p:Point):MouseRay=>{
     const determinant=dot(u,u)*dot(v,v)-dot(u,v)**2
     const px=(p[0]*dot(v,v)-p[1]*dot(u,v))/determinant
@@ -31,8 +33,8 @@ function projection(view:View){
   return {screen,ray,n}
 }
 
-export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPick,onCancel,draft,plane,diameter,onRoute,onEditDimension,onDimensionShift,surfaceMeasure,measurement,zoom=1,center,onNavigate,onTransform,moveAxis}:{
-  p:Project;view:View;options:SceneOptions;mode:Mode;step:number;selected:string[];item:Item|null;
+export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selected,item,onPlace,onPick,onCancel,draft,plane,diameter,onRoute,onEditDimension,onDimensionShift,surfaceMeasure,measurement,zoom=1,center,onNavigate,onTransform,moveAxis}:{
+  p:Project;view:View;wall:number;options:SceneOptions;mode:Mode;step:number;snaps:CadSnaps;invalid:string[];selected:string[];item:Item|null;
   onPlace:(u:Unit)=>void;onPick:(e:Pick)=>void;onCancel:()=>void;draft?:Pipe;plane:Workplane;diameter:number;
   onRoute:(next:Pipe,complete:boolean)=>void
   onEditDimension:(id:string)=>void;onDimensionShift:(id:string,part:DragPart,delta:Vec)=>void;surfaceMeasure:boolean;measurement:Vec[];zoom?:number;center?:Vec;onNavigate:(zoom:number,center:Vec)=>void;onTransform:(id:string,at:Vec,angle:number)=>void;moveAxis?:number
@@ -46,7 +48,18 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
   const [movePreview,setMovePreview]=useState<Unit>()
   const [hover,setHover]=useState<Placement>(),[routeHover,setRouteHover]=useState<Pipe>()
   const template=useMemo(()=>item?{id:uid(),item:structuredClone(item),at:[0,0,0] as Vec,angle:0}:null,[item])
-  const {screen,ray,n}=useMemo(()=>projection(view),[view])
+  const {screen,ray,n}=useMemo(()=>projection(view,workplane(p,{...plane,kind:'wall',wall})),[view,p.room,wall])
+  const manual=!plane.mode||plane.mode==='manual'
+  const plot=workplane(p,plane)
+  const draftProject=routeHover??draft
+  const routeIssue=useMemo(()=>draftProject&&draftProject.points.length>=2?
+    check({...p,pipes:[...p.pipes.filter(l=>l.id!==draftProject.id),draftProject]},undefined,false)
+      .find(w=>w.kind==='collision'&&(w.id===draftProject.id||w.other===draftProject.id)):undefined,[p,draftProject])
+  const addPoint=(base:Pipe,at:Vec,anchor?:ReturnType<typeof anchorFor>,branch?:PipeLink)=>
+    manual?manualRoutePoint(p,base,{at,anchor,branch},diameter):routeTo(p,base,{at,anchor,branch},plot,plane.snap,diameter)
+  const [readout,setReadout]=useState<Vec>()
+  const routePress=useRef<Point|undefined>(undefined)
+
   const contour=outline(p.room),floor=contour.map(([x,z]):Vec=>[x,0,z]),ceiling=contour.map(([x,z]):Vec=>[x,ceilingAt(p.room,x,z),z])
   const framing=[...floor,...ceiling,...p.units.flatMap(u=>unitBounds(u).corners)].map(screen)
   const minX=Math.min(...framing.map(v=>v[0]))-290,minY=Math.min(...framing.map(v=>v[1]))-290
@@ -83,6 +96,7 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
   function pointerDown(e:PointerEvent<SVGSVGElement>){
     if(e.button!==0)return
     blocked.current.delete(e.pointerId)
+    if(mode==='pipe')routePress.current=[e.clientX,e.clientY]
     pointers.current.set(e.pointerId,[e.clientX,e.clientY])
     if(pointers.current.size>1||mode==='pan'){
       const box=e.currentTarget.getBoundingClientRect()
@@ -122,11 +136,11 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
     if(!m||m.id!==e.pointerId||Math.hypot(e.clientX-m.start[0],e.clientY-m.start[1])<6&&!m.next)return
     const current=mouseRay(e)
     if(!current)return
-    const wall=wallMounted(m.unit.item)?nearestWall(p.room,m.unit.at):undefined
-    const normal:Vec=moveAxis!==undefined?mul(current.direction,-1):wall?.inward??[0,1,0]
+    const wall=!e.altKey&&snaps.walls&&wallMounted(m.unit.item)?nearestWall(p.room,m.unit.at):undefined
+    const normal:Vec=moveAxis===undefined&&!e.altKey&&snaps.mount?plot.n:wall?.inward??mul(current.direction,-1)
     const a=rayIntersection(m.ray,m.unit.at,normal),b=rayIntersection(current,m.unit.at,normal)
     const delta=a&&b?sub(b,a):sub(current.origin,m.ray.origin)
-    m.next={...m.unit,at:snapDrag(m.unit.at,delta,step,moveAxis)}
+    m.next={...m.unit,at:snapDrag(m.unit.at,delta,e.altKey?0:step,moveAxis)}
     setMovePreview(m.next)
     e.stopPropagation()
   }
@@ -147,15 +161,16 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
     const r=mouseRay(e)
     if(!r)return
     if(mode==='pipe'){
-      const plane3=workplane(p,plane)
-      const point=rayIntersection(r,plane3.origin,plane3.n)
-      if(point)return snapOnPlane(point,plane3,step)
+      const point=intersectWorkplane(r.origin,r.direction,plot)
+      if(!point||e.altKey)return point
+      const mm=1/(ref.current?.getScreenCTM()?.a??1)
+      return manual?routePlaneSnap(p,point,plot,snaps,step,Math.max(.2,mm*8),draft).at:snapOnPlane(point,plot,step)
     }
     return rayIntersection(r,[0,0,0],[0,1,0])
   }
   function handlePosition(e:PointerEvent){
     const r=mouseRay(e)
-    if(template&&r)return surfacePlacement(p,template,r,step)
+    if(template&&r)return surfacePlacement(p,template,r,e.altKey?0:step,undefined,e.altKey||!snaps.walls)
   }
   function directionPick(e:PointerEvent){
     if(item){
@@ -163,9 +178,10 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
       if(possible){onPlace(possible.unit);setHover(undefined);onCancel()}
       return
     }
+    if(e.button!==0||mode==='pipe'&&(!routePress.current||Math.hypot(e.clientX-routePress.current[0],e.clientY-routePress.current[1])>12))return
     const at=worldPoint(e)
     if(!at)return
-    if(mode==='pipe'&&draft){onRoute(routeTo(p,draft,{at},workplane(p,plane),plane.snap,diameter),false);return}
+    if(mode==='pipe'&&draft){onRoute(addPoint(draft,at),false);return}
     onPick({at,surface:mode==='measure'?{kind:'floor'}:undefined})
   }
   function equipment(u:Unit,ghost=false){
@@ -199,27 +215,28 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
     const fraction=Math.max(0,Math.min(1,((world.x-a[0])*dx+(world.y-a[1])*dy)/(dx*dx+dy*dy||1)))
     const at=add(path[i],mul(sub(path[i+1],path[i]),fraction))
     const branch:PipeLink={pipe:id,segment:i,fraction}
-    if(mode==='pipe'&&draft)onRoute(routeTo(p,draft,{at,branch},workplane(p,plane),plane.snap,diameter),draft.points.length>0)
+    if(mode==='pipe'&&draft){if(manual||e.altKey)directionPick(e);else onRoute(addPoint(draft,at,undefined,branch),draft.points.length>0)}
     else {
       const pipe=p.pipes.find(l=>l.id===id)
       const tangent=norm(sub(path[i+1],path[i]))
       const side=norm(sub(n,mul(tangent,dot(n,tangent))))
       const picked=surfaceMeasure&&mode==='measure'&&pipe?add(at,mul(side,segmentDiameter(pipe,i)/2)):at
-      onPick({at:picked,id,branch,context:mode==='insert',screen:[e.clientX,e.clientY]})
+      onPick({at:picked,id,branch,context:mode==='insert'||e.button===2,screen:[e.clientX-e.currentTarget.closest('svg')!.getBoundingClientRect().left,e.clientY-e.currentTarget.closest('svg')!.getBoundingClientRect().top]})
     }
   }
   const routes=options.only==='equipment'?[]:p.pipes.filter(l=>p.layers.find(k=>k.id===l.layer)?.visible!==false)
-  const units=options.only==='pipes'?[]:[...p.units].sort((a,b)=>dot(a.at,n)-dot(b.at,n))
+  const units=options.only==='pipes'?[]:p.units.filter(u=>!options.hiddenUnits?.includes(u.id)).sort((a,b)=>dot(a.at,n)-dot(b.at,n))
   return <div className="cad-projection">
     <svg ref={ref} viewBox={viewBox} role="group" aria-label="Интерактивный монтажный вид" onPointerUp={directionPick}
       onPointerDownCapture={pointerDown} onPointerMoveCapture={pointerMove}
       onPointerUpCapture={e=>pointerEnd(e,true)} onPointerCancelCapture={e=>pointerEnd(e,false)}
       onPointerMove={e=>{
         if(item){setHover(handlePosition(e));return}
-        if(mode==='pipe'&&draft?.points.length){
-          const at=worldPoint(e);if(at)setRouteHover(routeTo(p,draft,{at},workplane(p,plane),plane.snap,diameter))
+        if(mode==='pipe'&&draft){
+          const at=worldPoint(e);setReadout(at)
+          setRouteHover(at&&draft.points.length?addPoint(draft,at):undefined)
         }
-      }} onPointerLeave={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))pointers.current.delete(e.pointerId);setHover(undefined);setRouteHover(undefined)}}>
+      }} onPointerLeave={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))pointers.current.delete(e.pointerId);setHover(undefined);setRouteHover(undefined);setReadout(undefined)}} onContextMenu={e=>e.preventDefault()}>
       <defs><pattern id="cad-projected-grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#aac0da" strokeWidth="2" opacity=".55"/></pattern></defs>
       {options.floor!==false&&<polygon points={pts(floor)} fill="url(#cad-projected-grid)" stroke="#97abba" vectorEffect="non-scaling-stroke"/>}
       {options.walls!=='none'&&floor.map((a,i)=>{
@@ -243,7 +260,7 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
       {routes.map(l=>{
         const path=pipePoints(p,l)
         return <g key={l.id}>
-          <polyline points={pts(path)} fill="none" stroke={selected.includes(l.id)?'#5572fb':p.layers.find(k=>k.id===l.layer)?.color??l.color} strokeWidth={selected.includes(l.id)?4:2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+          <polyline points={pts(path)} fill="none" stroke={invalid.includes(l.id)?'#df5241':selected.includes(l.id)?'#5572fb':p.layers.find(k=>k.id===l.layer)?.color??l.color} strokeWidth={selected.includes(l.id)?4:2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
           {!item&&path.slice(1).map((b,i)=>{
             const [x1,y1]=screen(path[i]),[x2,y2]=screen(b)
             return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth="16" vectorEffect="non-scaling-stroke"
@@ -251,23 +268,33 @@ export function CadFallback({p,view,options,mode,step,selected,item,onPlace,onPi
           })}
         </g>
       })}
-      {!item&&(mode==='pipe'||mode==='measure')&&units.flatMap(u=>u.item.ports.map((pin,i)=>{
+      {!item&&(mode==='measure'||mode==='pipe'&&(!manual||plane.ports!==false))&&units.flatMap(u=>u.item.ports.map((pin,i)=>{
         const at=portAt(u,pin),[cx,cy]=screen(at),anchor=anchorFor(u,i)
         const state=mode==='pipe'&&draft?portMatch(draft,pin,diameter).status:'direct'
         const occupied=mode==='pipe'&&draft&&isPortTaken(p,anchor,draft.id)
         const color=occupied||state==='blocked'?'#9ca8b8':state==='direct'?'#138179':'#c77d24'
         return <circle key={u.id+'/'+i} cx={cx} cy={cy} r={Math.max(w,h)/146} fill={color} stroke="white" vectorEffect="non-scaling-stroke" onPointerUp={e=>{
           e.stopPropagation()
-          if(mode==='pipe'&&draft)onRoute(routeTo(p,draft,{at,anchor},workplane(p,plane),plane.snap,diameter),draft.points.length>0)
+          if(mode==='pipe'&&draft){if(e.altKey)directionPick(e);else if(e.button===0)onRoute(addPoint(draft,at,anchor),draft.points.length>0)}
           else onPick({id:u.id,at,anchor})
         }}><title>{pName(u)+' · '+pin.name}</title></circle>
       }))}
-      {draft&&<polyline points={pts((routeHover?.id===draft.id?routeHover:draft).points)} fill="none" stroke="#425bde" strokeWidth="3" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
+      {!item&&mode==='pipe'&&manual&&draft&&plane.ends!==false&&freePipeEnds(p,draft.id).map(({at,branch})=>{
+        const [x,y]=screen(at)
+        return <rect key={branch.pipe+'/'+branch.fraction} x={x-16} y={y-16} width={32} height={32} fill="#2863a6" stroke="white" onPointerUp={e=>{
+          e.stopPropagation()
+          if(e.altKey)directionPick(e);else if(e.button===0)onRoute(addPoint(draft,at,undefined,branch),draft.points.length>0)
+        }}><title>Свободный торец</title></rect>
+      })}
+      {draft&&<polyline points={pts((routeHover?.id===draft.id?routeHover:draft).points)} fill="none" stroke={routeIssue?"#df5241":"#425bde"} strokeWidth="3" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
       {item&&hover&&equipment(hover.unit,true)}
       {movePreview&&equipment(movePreview,true)}
     </svg>
     <CadDimensions ref={overlay} p={p} visible={!item&&!options.presentation} detailed={false}
       temporary={measurement} onEdit={onEditDimension} onShift={onDimensionShift} lineEditing={mode==='measure'} onMove={()=>{}}/>
+    {mode==='pipe'&&readout&&<div className="live-pipe">
+      XYZ {readout.map(n=>Number(n.toFixed(2))).join(' / ')} мм{routeIssue?' · '+routeIssue.text:''}
+    </div>}
     <div className="cad-projection-hint">
       {item?<><strong>{item.name}</strong><span>Выберите место на {hover?.caption.startsWith('Пол')?'полу':'сцене'}</span><button className="subtle" onClick={onCancel}>Отмена</button></>:<span>Монтажный вид · WebGL 2 недоступен</span>}
     </div>

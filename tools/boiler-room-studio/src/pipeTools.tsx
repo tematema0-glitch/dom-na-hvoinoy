@@ -3,8 +3,8 @@ import { Check, ChevronDown, CircleHelp, Copy, Crosshair, GitBranch, Link2, Minu
 import { type Anchor, type FittingKind, type FittingSpec, type InlinePart, type Pipe, type PipeLink, type Project, type Vec,
   anchorFor, anchored, catalog, diametersFor, distance, fmt, fittingNodeKey, matchingNodeIds, makeSmartPipe, outline, pipePoints, pName, pressSystem, segmentDiameter, uid, universalPress } from './model'
 import { type Fitting, type Network, fittingLabels, inlineCatalog, planNetwork, tapCatalog, verifiedFits } from './engineering'
-import { add, axes, atDistance, defaultPlane, mul, nearestLink, norm, routeTo, sub, workplane, type PlaneKind, type Workplane } from './routing'
-import { splitRouteAt } from './routeEdits'
+import { add, axes, atDistance, defaultPlane, manualRoutePoint, mul, nearestLink, norm, routeTo, sub, workplane, type PlaneKind, type Workplane } from './routing'
+import { deleteRun, resizeRun, splitRouteAt } from './routeEdits'
 import { groupIssue, groupRoutes, offsetDirections, offsetVector, outOfSync } from './parallelLinks'
 import { routeChoices } from './routeOptions'
 import { PipeMaterial } from './PipeMaterial'
@@ -12,8 +12,10 @@ import { PipeEditor } from './pipeEditor'
 import { detachPipeEnd, pipeRelinks } from './topology'
 import { IconButton, Modal, Num, Section, Select, Txt } from './ui'
 type Commit=(fn:(p:Project)=>void)=>void
-const ws:[PlaneKind,string][]=[['wall','Стена'],['horizontal','Горизонт'],['floor','Пол'],['vertical','Вертикаль'],['custom','Наклонная']]
+const ws:[PlaneKind,string][]=[['wall','Стена'],['xy','XY · глубина Z'],['xz','XZ · высота Y'],['yz','YZ · смещение X'],['floor','Пол'],['vertical','Вертикаль по азимуту'],['custom','Наклонная']]
 const pressSystems=(p:Project)=>[...new Set([universalPress,'VALTEC VT.INOX-PRESS',...p.press?.systems??[],...p.press?.parts.map(r=>r.system)??[]])]
+const planeOffset=(kind:PlaneKind)=>kind==='xz'||kind==='horizontal'?'height':'depth'
+const offsetLabel=(kind:PlaneKind)=>kind==='wall'?'Стена → ось':kind==='xz'||kind==='horizontal'?'Высота Y':kind==='yz'?'Смещение X':kind==='xy'?'Глубина Z':'Смещение'
 const labelPipe=(p:Project,pipe:Pipe)=>pipe.label||p.layers.find(l=>l.id===pipe.layer)?.name||pipe.name
 
 const modes=[
@@ -35,7 +37,7 @@ export function PipeRibbon({p,draft,plane,setPlane,diameter,setDiameter,undo,fin
   function extend(){
     if(!canExtend)return
     const point=add(start,mul(offsetVector(axis),length))
-    ;(append??rewrite)(routeTo(p,draft,{at:point},workplane(p,plane),'free',diameter))
+    ;(append??rewrite)(manualRoutePoint(p,draft,{at:point},diameter))
     setPrecise(false)
   }
   return <div className="pipe-ribbon" aria-label="Инструменты рисования трубы">
@@ -67,13 +69,18 @@ export function PipeRibbon({p,draft,plane,setPlane,diameter,setDiameter,undo,fin
     </div>
     <div className="ribbon-sub">
       <div className="quick-select"><select aria-label="Рабочая плоскость" value={plane.kind} onChange={e=>setPlane({...plane,kind:e.target.value as PlaneKind})}>{ws.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select><ChevronDown size={12}/></div>
-      <div className="quick-select"><select aria-label="Угол привязки" value={plane.snap} onChange={e=>setPlane({...plane,snap:e.target.value as Workplane['snap']})}><option value="ortho">90°</option><option value="diag">45° / 90°</option><option value="free">Свободно</option></select><ChevronDown size={12}/></div>
-      <button className="ribbon-gap" onClick={()=>setPlane(plane.kind==='wall'?{...plane,depth:plane.depth+25}:{...plane,height:plane.height+25})} title="Сместить рабочую плоскость на 25 мм">{plane.kind==='floor'?'Y 0':plane.kind==='wall'||plane.kind==='vertical'?'Отступ '+fmt(plane.depth):'Y '+fmt(plane.height)} <Plus size={12}/></button>
+      {plane.kind==='wall'&&<div className="quick-select"><select aria-label="Монтажная стена" value={plane.wall} onChange={e=>setPlane({...plane,wall:+e.target.value})}>
+        {outline(p.room).map((_,i)=><option value={i} key={i}>Стена {i+1}</option>)}
+      </select><ChevronDown size={12}/></div>}
+      {plane.kind!=='floor'&&<div className="ribbon-offset"><Num label={offsetLabel(plane.kind)} value={plane[planeOffset(plane.kind)]} step={.001}
+        suffix="мм" onChange={n=>setPlane({...plane,[planeOffset(plane.kind)]:n})}/>
+        {plane.kind==='wall'&&<small>До наружной стенки трубы {fmt(plane.depth-diameter/2)} мм</small>}
+      </div>}
       <div className="ribbon-spacer"/>
       <IconButton label="Настроить диаметры и пресс-системы" onClick={press}><Wrench size={15}/></IconButton>
       <IconButton label="Убрать последний поворот" disabled={!draft.points.length} onClick={undo}><Undo2 size={16}/></IconButton>
       <IconButton label="Закрыть рисование" onClick={cancel}><X size={16}/></IconButton>
-      <button className="primary ribbon-finish" disabled={draft.points.length<2} onClick={finish}><Check size={16}/><span>Готово</span></button>
+      <button className="primary ribbon-finish" disabled={draft.points.length<2} onClick={finish}><Check size={16}/><span>Завершить трубу</span></button>
     </div>
   </div>
 }
@@ -92,7 +99,7 @@ export function DraftFields({p,draft,plane,setPlane,d,setD,commit,rewrite,routeP
   return <>
     <Section name="Трасса">
       <Select label="Режим прокладки" value={plane.mode??'manual'} options={[...modes]} onChange={mode=>setPlane({...plane,mode:mode as Workplane['mode']})}/>
-      {plane.mode!=='manual'&&<Num label="Отступ от стены, пола и потолка" suffix="мм" value={plane.setback??120} min={1} onChange={setback=>setPlane({...plane,setback})}/>}
+      {plane.mode&&plane.mode!=='manual'&&<Num label="Отступ от стены, пола и потолка" suffix="мм" value={plane.setback??120} min={1} onChange={setback=>setPlane({...plane,setback})}/>}
       {plane.mode==='parallel'&&<>
         <div className="paired">
           <Num label="Всего труб" min={2} max={12} value={plane.count??2} onChange={n=>setPlane({...plane,count:Math.round(n)})}/>
@@ -109,11 +116,14 @@ export function DraftFields({p,draft,plane,setPlane,d,setD,commit,rewrite,routeP
       <Select label="Диаметр следующего участка" value={String(d)} options={diametersFor(p).map(n=>({value:String(n),label:'Ø'+n+' мм'}))} onChange={v=>setD(+v)}/>
       <Select label="Рабочая плоскость" value={plane.kind} options={ws.map(([value,label])=>({value,label}))} onChange={v=>setPlane({...plane,kind:v as PlaneKind})}/>
       {plane.kind==='wall'&&<Select label="Стена" value={String(plane.wall)} options={outline(p.room).map((_,i)=>({value:String(i),label:'Стена '+(i+1)}))} onChange={v=>setPlane({...plane,wall:+v})}/>}
-      {['wall','vertical','custom'].includes(plane.kind)&&<><Num label={plane.kind==='wall'?(surface?'Зазор до наружной поверхности':'Стена → ось'):'Смещение плоскости'} suffix="мм" value={surface&&plane.kind==='wall'?plane.depth-d/2:plane.depth} onChange={n=>setPlane({...plane,depth:n+(surface&&plane.kind==='wall'?d/2:0)})}/>
+      {['xy','yz','wall','vertical','custom'].includes(plane.kind)&&<><Num label={plane.kind==='wall'?(surface?'Зазор до наружной поверхности':'Стена → ось'):offsetLabel(plane.kind)} suffix="мм" value={surface&&plane.kind==='wall'?plane.depth-d/2:plane.depth} onChange={n=>setPlane({...plane,depth:n+(surface&&plane.kind==='wall'?d/2:0)})}/>
       {plane.kind==='wall'&&<label className="toggle-row">От наружной поверхности<input type="checkbox" checked={surface} onChange={e=>setSurface(e.target.checked)}/></label>}</>}
-      {['horizontal','custom'].includes(plane.kind)&&<Num label="Высота над чистым полом" value={plane.height} suffix="мм" onChange={n=>setPlane({...plane,height:n})}/>}
+      {['xz','horizontal','custom'].includes(plane.kind)&&<Num label="Высота над чистым полом" value={plane.height} suffix="мм" onChange={n=>setPlane({...plane,height:n})}/>}
       {['vertical','custom'].includes(plane.kind)&&<Num label="Азимут" value={plane.yaw} suffix="°" onChange={n=>setPlane({...plane,yaw:n})}/>}
       {plane.kind==='custom'&&<Num label="Наклон" value={plane.tilt} suffix="°" onChange={n=>setPlane({...plane,tilt:n})}/>}
+      <label className="toggle-row">Привязка к патрубкам<input type="checkbox" checked={plane.ports!==false} onChange={e=>setPlane({...plane,ports:e.target.checked})}/></label>
+      <label className="toggle-row">Привязка к торцам труб<input type="checkbox" checked={plane.ends!==false} onChange={e=>setPlane({...plane,ends:e.target.checked})}/></label>
+      <p className="hint">Клики по плоскости сохраняют её глубину. Alt временно отключает магниты. Для перехода по нормали укажите новую глубину и добавьте точку по нужной оси.</p>
       <Select label={draft.points.length?'Конечный патрубок':'Начальный патрубок'} value="" options={[{value:'',label:'Выбрать патрубок'},...p.units.flatMap(u=>u.item.ports.map((pin,i)=>({value:u.id+':'+i,label:pName(u)+' · '+pin.name})))]} onChange={v=>{
         const [id,i]=v.split(':'),u=p.units.find(q=>q.id===id)
         if(!u)return
@@ -131,17 +141,18 @@ export function DraftFields({p,draft,plane,setPlane,d,setD,commit,rewrite,routeP
       <button className="subtle full" disabled={!draft.points.length||!!(draft.end||draft.branchEnd)} onClick={()=>{
         const a=axes['XYZ'.indexOf(axis[0])],n=axis[1]==='+'?segLength:-segLength
         const point=add(start,a.map(v=>v*n) as Vec)
-        rewrite(routeTo(p,draft,{at:point},workplane(p,plane),'free',d))
+        rewrite(manualRoutePoint(p,draft,{at:point},d))
       }}><Plus size={16}/> Участок по оси</button>
-      <button className="primary full spaced" disabled={draft.points.length<2} onClick={finish}><Check size={16}/> Завершить трассу</button>
+      <button className="primary full spaced" disabled={draft.points.length<2} onClick={finish}><Check size={16}/> Завершить трубу</button>
     </Section>
   </>
 }
 
-export function InlineMenu({x,y,choose,close,branch,focusAt}:{x:number;y:number;choose:(id:string)=>void;close:()=>void;branch:()=>void;focusAt:()=>void}){
+export function InlineMenu({x,y,choose,close,branch,tee,focusAt}:{x:number;y:number;choose:(id:string)=>void;close:()=>void;branch:()=>void;tee:()=>void;focusAt:()=>void}){
   return <div className="inline-pop" style={{left:`clamp(8px, ${x}px, calc(100% - 256px))`,top:`clamp(55px, ${y}px, calc(100% - 325px))`}}>
     <div className="inline-pop-head"><Wrench size={16}/><b>Участок трубы</b><IconButton label="Закрыть меню участка" onClick={close}><X size={16}/></IconButton></div>
-    <button onClick={branch} className="inline-action"><GitBranch size={16}/> Нарисовать ответвление</button>
+    <button onClick={tee} className="inline-action"><GitBranch size={16}/> Установить тройник</button>
+    <button onClick={branch} className="inline-action"><GitBranch size={16}/> Проложить ответвление</button>
     <button onClick={focusAt} className="inline-action"><Crosshair size={16}/> Фокус на участке</button>
     <div className="inline-list" aria-label="Встроить арматуру">
       {inlineCatalog.map(id=>{const item=catalog.find(v=>v.id===id)!;return <button key={id} onClick={()=>choose(id)}><Plus size={14}/>{item.name}</button>})}
@@ -179,9 +190,9 @@ export function newInline(p:Project,link:PipeLink,id:string){
   if(id==='fit-5')part.length=90
   return part
 }
-export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParallel,onBranch,onInsert,onContinue,remove,notice}:{
+export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParallel,onBranch,onInsert,onContinue,onCopy,remove,notice}:{
   p:Project;pipe:Pipe;network:Network;commit:Commit;partId?:string;choosePart:(x?:string)=>void;
-  onParallel:()=>void;onBranch:()=>void;onInsert:()=>void;onContinue:()=>void;remove:()=>void;notice:(s:string)=>void
+  onParallel:()=>void;onBranch:()=>void;onInsert:()=>void;onContinue:()=>void;onCopy:()=>void;remove:()=>void;notice:(s:string)=>void
 }){
   const plan=network.routes.get(pipe.id)!,pts=plan.points, locked=p.layers.find(l=>l.id===pipe.layer)?.locked
   const [editing,setEditing]=useState<number>()
@@ -191,6 +202,7 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
   const split=(i:number)=>commit(d=>{if(!locked)splitRouteAt(d,pipe,i,.5)})
   const branchDepend=(i:number)=>p.pipes.some(l=>[l.branchStart,l.branchEnd].some(e=>e?.pipe===pipe.id&&[i-1,i].includes(e.segment)))||pipe.inline?.some(q=>q.segment===i-1||q.segment===i)
   function removePoint(i:number){
+    if(pipe.parallel||p.pipes.some(l=>l.parallel?.parent===pipe.id)||p.mounts?.some(m=>m.pipe===pipe.id))return notice('Перед удалением узла отсоедините параллельные трубы и опоры.')
     if(branchDepend(i))return notice('Сначала перенесите или отсоедините фитинг в соседнем участке')
     if(segmentDiameter(pipe,i-1)!==segmentDiameter(pipe,i))return notice('Сначала согласуйте диаметры соседних участков')
     commit(p=>{
@@ -213,7 +225,8 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
         {!pipe.parallel&&<button className="subtle full spaced" onClick={()=>setEditing(-1)}><Waypoints size={15}/> Изменить трассу</button>}
         <div className="paired spaced"><button className="subtle" onClick={onBranch}><GitBranch size={15}/> Врезка</button><button className="subtle" onClick={onInsert}><Wrench size={15}/> Арматура</button></div>
         <button className="subtle full spaced" onClick={onParallel}><Copy size={15}/> Параллельная труба</button>
-        {!pipe.end&&!pipe.branchEnd&&!pipe.ends?.[1]&&<button className="subtle full spaced" onClick={onContinue}><Waypoints size={15}/> Продолжить от конца</button>}
+        <button className="subtle full spaced" onClick={onCopy}><Copy size={15}/> Копировать трубопровод</button>
+        {!pipe.end&&!pipe.branchEnd&&pipe.ends?.[1]!=='cap'&&<button className="subtle full spaced" onClick={onContinue}><Waypoints size={15}/> Продолжить от конца</button>}
       </>}
     </Section>
     <Section name="Свойства трассы">
@@ -237,9 +250,20 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
           <Select label="Наружный диаметр" value={String(cur)} options={[...new Set([cur,...diametersFor(p)])].map(n=>({value:String(n),label:'Ø'+n+' мм'}))} onChange={v=>setD(i,+v)}/>
           <Num label="Свой наружный диаметр" value={cur} min={1} step={.1} suffix="мм" onChange={v=>setD(i,v)}/>
           {spans.map((s,j)=><p className="hint" key={j}>{i+1}.{j+1} · между фитингами {fmt(s.length)} мм · нарезка {s.cutLength===undefined?'требуются размеры':fmt(s.cutLength)+' мм'}</p>)}
+          {!pipe.parallel&&<Num label="Осевая длина участка" value={distance(pts[i],b)} min={.6} step={.001} suffix="мм" onChange={n=>{
+            const next=resizeRun(p,pipe,i,n)
+            if(!next){notice('Для изменения длины освободите один конец участка.');return}
+            patch(q=>q.points=next.points)
+          }}/>}
           {!pipe.parallel&&<>
             <button className="subtle full spaced" onClick={()=>setEditing(i)}><Waypoints size={15}/> Сместить, задать уклон или обвод</button>
             <button className="subtle full spaced" onClick={()=>split(i)}><Plus size={15}/> Разделить участок</button>
+            {pts.length>2&&<button className="subtle full spaced" onClick={()=>{
+              const next=structuredClone(p),reason=deleteRun(next,pipe,i)
+              if(reason){notice(reason);return}
+              if(confirm('Удалить участок '+(i+1)+'? Остальные участки останутся на своих местах.'))
+                commit(d=>{d.pipes=next.pipes;d.dimensions=next.dimensions})
+            }}><Trash2 size={15}/> Удалить участок</button>}
           </>}
         </details>
       })}

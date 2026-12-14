@@ -6,27 +6,28 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { type Anchor, type PipeLink, type Project, type Vec, type Point, fmt, unitBounds, outline, pName, type Pipe, distance, linkedPoint, anchored, pipePoints } from './model'
 import { disposeGenerated, mountGeometry, roomGeometry, unitGeometry, renderPipe, renderDraft, portMarkers, vec, type SceneOptions } from './geometry'
-import { approach, defaultPlane, nearestLink, routeTo, snapOnPlane, sub, norm, dot, workplane, type RouteTarget, type Workplane } from './routing'
+import { add, approach, between, defaultPlane, freePipeEnds, intersectWorkplane, manualRoutePoint, mul, nearestLink, routeTo, snapOnPlane, sub, norm, dot, workplane, type RouteTarget, type Workplane } from './routing'
 import { planNetwork } from './engineering'
+import { check } from './validation'
 import { draftParallels } from './parallelLinks'
 import { portMatch } from './connections'
 import { isPortTaken } from './topology'
 import { type Item, dimensionPoint } from './model'
 import { getCadCamera, setCadCamera } from './cadCamera'
 import { CadDimensions, type CadOverlay,type DragPart } from './cadDimensions'
-import { closestGuide } from './cadPlacement'
+import { closestGuide, routePlaneSnap, type CadSnaps } from './cadPlacement'
 import { installPlacement, type PlacementEvents } from './cadInteraction'
 import { Check, X, House } from 'lucide-react'
 import { orientCube, styleContent, type RenderStyle } from './cadViews'
 import './cadScene.css'
 
-export type View = 'iso'|'top'|'front'|'back'|'left'|'right'|'wall'
+export type View = 'iso'|'3d'|'top'|'bottom'|'front'|'back'|'left'|'right'|'wall'
 export type Mode = 'select'|'move'|'rotate'|'pipe'|'measure'|'pan'|'insert'
-export type Pick = { id?:string; part?:string; at?:Vec; anchor?:Anchor; branch?:PipeLink; surface?:{kind:'floor'|'ceiling'}|{kind:'wall';wall:number}; multi?:boolean; context?:boolean; screen?:[number,number] }
+export type Pick = { id?:string; part?:string; at?:Vec; anchor?:Anchor; branch?:PipeLink; surface?:{kind:'floor'|'ceiling'}|{kind:'wall';wall:number}; multi?:boolean; context?:boolean; screen?:[number,number]; snap?:string }
 export type SceneApi = { place:(item:Item|null)=>void; png:()=>Promise<Blob>; frame:()=>void; zoom:(factor:number)=>void; focus:(at:Vec,extent?:number)=>void }
 type Props=PlacementEvents & {
   onView?:(view:View)=>void; moveAxis?:number; rotation?:{pivot:Vec;space:'world'|'local';step:number}; onRotationAngle?:(axis:string,angle:number)=>void; cameraRevision?:number; onDimension?:(id:string)=>void; onDimensionShift?:(id:string,part:DragPart,delta:Vec)=>void; suspended?:boolean; p:Project; selected:string[]; selectedPart?:string; options:SceneOptions & {renderStyle?:RenderStyle}; mode:Mode; view:View; wall:number; draft?:Pipe; step:number; dark:boolean; fine:boolean;
-  plane?:Workplane; drawDiameter?:number; invalid:string[]; measurement:Vec[]; surfaceMeasure?:boolean; onPick:(p:Pick)=>void;
+  plane?:Workplane; snaps:CadSnaps; drawDiameter?:number; invalid:string[]; measurement:Vec[]; surfaceMeasure?:boolean; onPick:(p:Pick)=>void;
   onRoute?:(pipe:Pipe,complete:boolean)=>void; onTransform:(id:string,at:Vec,angle:number,orientation?:Orientation)=>void;
   onTransformPreview?:(id:string,at:Vec,angle:number,orientation?:Orientation)=>boolean; onApi:(api:SceneApi)=>void; onError:(s:string)=>void
 }
@@ -173,7 +174,7 @@ export function Scene(props:Props){
     }
     const frame=()=>{
       const {p,view,wall,options}=ref.current
-      camera=options.perspective&&view==='iso'?perspective:ortho
+      camera=options.perspective&&(view==='iso'||view==='3d')?perspective:ortho
       if(engine.current)engine.current.camera=camera
       controls.object=camera;transform.camera=camera
       const {width,depth,height}=p.room
@@ -183,16 +184,17 @@ export function Scene(props:Props){
       controls.target.copy(target)
       camera.up.set(0,1,0)
       const vectors:Record<View,T.Vector3>={
-        iso:new T.Vector3(3.9,3.2,6.7),top:new T.Vector3(0,9,.00001),front:new T.Vector3(0,0,9),
+        '3d':new T.Vector3(3.9,3.2,6.7),bottom:new T.Vector3(0,-9,.00001),iso:new T.Vector3(3.9,3.2,6.7),top:new T.Vector3(0,9,.00001),front:new T.Vector3(0,0,9),
         back:new T.Vector3(0,0,-9),left:new T.Vector3(-9,0,0),right:new T.Vector3(9,0,0),wall:new T.Vector3(0,0,9)
       }
       if(view==='wall'){
-        const a=p.room.outline??[[0,0],[width,0],[width,depth],[0,depth]]
-        const i=wall%a.length,[x,z]=a[i],[x2,z2]=a[(i+1)%a.length]
+        const a=outline(p.room),i=Math.min(wall,a.length-1),[x,z]=a[i],[x2,z2]=a[(i+1)%a.length]
         controls.target.set((x+x2)/2000,height/2000,(z+z2)/2000)
-        vectors.wall=new T.Vector3(z-z2,0,x2-x).normalize().multiplyScalar(8)
+        const plane=workplane(p,{...defaultPlane,wall:i})
+        vectors.wall=new T.Vector3(...plane.n).multiplyScalar(8)
       }
-      if(view==='top')controls.target.y=0
+      controls.enableRotate=view==='iso'||view==='3d'
+      if(view==='top'||view==='bottom')controls.target.y=0
       if(view==='iso')controls.target.y-=.13
       const offset=vectors[view]
       if(camera===perspective)offset.setLength(span/(2*Math.tan(19*Math.PI/180)))
@@ -282,13 +284,14 @@ export function Scene(props:Props){
       draw()
     })
     const pointer=new T.Vector2(),ray=new T.Raycaster()
-    function pick(x:number,y:number,isTouch:boolean,route=false):Pick{
-      const {mode,step,p,plane=defaultPlane}=ref.current
+    function pick(x:number,y:number,isTouch:boolean,route=false,alt=false):Pick{
+      const {mode,step,p,plane=defaultPlane,snaps}=ref.current
       const r=el.getBoundingClientRect()
       const localX=x-r.left,localY=y-r.top
       pointer.set(localX/r.width*2-1,-localY/r.height*2+1)
       ray.setFromCamera(pointer,camera)
-      if(route||mode==='measure'){
+      const manual=route&&mode==='pipe'&&(!plane.mode||plane.mode==='manual')
+      if((route&&(!manual||plane.ports!==false)&&!alt)||mode==='measure'){
         let best=Infinity, anchor:Anchor|undefined
         const radius=isTouch?25:14
         for(const port of ports.children){
@@ -307,7 +310,24 @@ export function Scene(props:Props){
           if(score<best){best=score;anchor=candidate}
         }
         const pin=anchored(p,anchor)
-        if(pin)return {anchor,at:pin.at,screen:[localX,localY]}
+        if(pin)return {anchor,at:pin.at,screen:[localX,localY],snap:pin.pin.name}
+      }
+      if(manual){
+        const screen:[number,number]=[localX,localY]
+        if(!alt&&plane.ends!==false){
+          let best=isTouch?25:12,selected:ReturnType<typeof freePipeEnds>[number]|undefined
+          for(const end of freePipeEnds(p,ref.current.draft?.id)){
+            const [px,py,z]=project(end.at),d=Math.hypot(px-localX,py-localY)
+            if(d<best&&Math.abs(z)<=1){best=d;selected=end}
+          }
+          if(selected)return {...selected,screen,snap:'Свободный торец'}
+        }
+        const wp=workplane(p,plane),at=intersectWorkplane(world(ray.ray.origin),ray.ray.direction.toArray(),wp)
+        if(!at)return {screen,snap:'Плоскость видна с ребра. Выберите другой вид или плоскость.'}
+        if(alt)return {at,screen}
+        const mm=span*1000/h/camera.zoom
+        const result=routePlaneSnap(p,at,wp,snaps,step,Math.max(.2,mm*(isTouch?16:8)),ref.current.draft)
+        return {at:result.at,screen,snap:result.label}
       }
       const pool=route?content.children.filter(g=>g.userData.pipe):mode==='measure'?[...content.children.filter(c=>c.userData.id),...(content.children[0]?.children.filter(w=>w.visible)??[])]:content.children.filter(c=>c.userData.id)
       const visible=(q:T.Object3D|null):boolean=>!!q&&(q===stage||q.visible&&visible(q.parent))
@@ -384,7 +404,7 @@ export function Scene(props:Props){
       return {id:hit?.userData.id,part,branch:route?undefined:branch,surface:measuredSurface??(!closest&&mode==='measure'?{kind:'floor'}:undefined),at,screen:[localX,localY]}
     }
     type Stroke={id:number;x:number;y:number;started:boolean;base:Pipe;samples:Vec[];drag:boolean;preferred?:Vec;cancel?:boolean}
-    let stroke:Stroke|undefined,press:{x:number;y:number}|undefined,hover:{x:number;y:number;touch:boolean}|undefined
+    let stroke:Stroke|undefined,press:{x:number;y:number}|undefined,hover:{x:number;y:number;touch:boolean;alt:boolean}|undefined
     const touches=new Set<number>()
     function targetAt(q:Pick,pipe:Pipe):RouteTarget|undefined{
       if(!q.at)return
@@ -397,6 +417,7 @@ export function Scene(props:Props){
       const {p,plane=defaultPlane,drawDiameter}=ref.current
       const target=targetAt(q,base)
       if(!target)return
+      if(!plane.mode||plane.mode==='manual')return manualRoutePoint(p,base,target,drawDiameter??base.diameter)
       const wp=workplane(p,plane)
       return approach(p,base,samples,target,wp,plane.snap,drawDiameter??base.diameter,preferred)
     }
@@ -404,7 +425,7 @@ export function Scene(props:Props){
       previewID=0
       const {p,draft,mode,drawDiameter}=ref.current
       if(mode!=='pipe'||!hover||(!stroke&&!draft))return resetGhost()
-      const q=pick(hover.x,hover.y,hover.touch,true),base=stroke?.base??draft!
+      const q=pick(hover.x,hover.y,hover.touch,true,hover.alt),base=stroke?.base??draft!
       clear(ghost)
       if(q.at){
         const marker=new T.Mesh(guideBall,socketsMaterial)
@@ -413,10 +434,10 @@ export function Scene(props:Props){
       const hint=portLabel.current
       if(hint){
         const pin=anchored(p,q.anchor),branch=linkedPoint(p,q.branch)
-        hint.style.display=pin||branch?'':'none'
+        hint.style.display=pin||branch||q.snap?'':'none'
         if(q.screen){
           hint.style.left=q.screen[0]+'px';hint.style.top=q.screen[1]+'px'
-          hint.textContent=pin?pin.pin.name+' · Ø'+pin.pin.diameter:branch?'Врезка в участок '+(q.branch!.segment+1):''
+          hint.textContent=pin?pin.pin.name+' · Ø'+pin.pin.diameter:q.snap??(branch?'Врезка в участок '+(q.branch!.segment+1):'')
         }
       }
       if(stroke?.drag&&q.at&&!q.anchor&&!q.branch&&stroke.samples.length<96){
@@ -429,22 +450,27 @@ export function Scene(props:Props){
       }
       const computed=base.points.length?candidate(base,q,stroke?.samples??[],stroke?.preferred):undefined
       const out=readout.current
-      if(out)out.style.display='none'
+      if(out){
+        out.style.display=q.at?'':'none'
+        out.textContent=q.at?'X '+fmt(q.at[0])+' · Y '+fmt(q.at[1])+' · Z '+fmt(q.at[2])+' мм':''
+      }
       if(computed&&computed.points.length>base.points.length){
         draftGuide.visible=false
         const copies=draftParallels(p,computed,ref.current.plane??defaultPlane,false)
         const pp={...p,pipes:[...p.pipes.filter(l=>l.id!==computed.id),computed,...copies]},plan=planNetwork(pp)
-        for(const pipe of [computed,...copies])ghost.add(renderDraft(pp,pipe,plan))
+        const collision=check(pp,plan,false).find(w=>w.kind==='collision'&&(w.id===computed.id||w.other===computed.id))
+        for(const pipe of [computed,...copies])ghost.add(renderDraft(pp,pipe,plan,!!collision))
         if(out){
-          const g=plan.routes.get(computed.id)!
-          const fits=g.fittings.length,errors=plan.issues.filter(w=>w.id===computed.id&&w.kind!=='open').length
-          out.style.display='';out.textContent='Ø'+(drawDiameter??computed.diameter)+'  ·  '+fmt(g.geometricLength)+' мм  ·  '+fits+' фит.'+(errors?'  ·  '+errors+' замеч.':'')
+          const a=computed.points.at(-2)!,b=computed.points.at(-1)!,previous=computed.points.at(-3)
+          const angle=previous?' · '+fmt(between(sub(a,previous),sub(b,a)))+'°':''
+          const issue=collision?.text??plan.issues.find(w=>w.id===computed.id&&w.kind!=='open')?.text
+          out.textContent+=' · Ø'+(drawDiameter??computed.diameter)+' · '+fmt(distance(a,b))+' мм'+angle+(issue?' · '+issue:'')
         }
       }else draftGuide.visible=true
       draw()
     }
-    function schedulePreview(x:number,y:number,touch:boolean){
-      hover={x,y,touch}
+    function schedulePreview(x:number,y:number,touch:boolean,alt=false){
+      hover={x,y,touch,alt}
       if(!previewID)previewID=requestAnimationFrame(preview)
     }
     const down=(e:PointerEvent)=>{
@@ -458,30 +484,32 @@ export function Scene(props:Props){
       if(mode!=='pipe'||!draft||e.button!==0||!e.isPrimary)return
       let base=draft,started=false
       if(!base.points.length){
-        const q=pick(e.clientX,e.clientY,e.pointerType==='touch',true),target=targetAt(q,base)
+        const q=pick(e.clientX,e.clientY,e.pointerType==='touch',true,e.altKey),target=targetAt(q,base)
         if(!target)return
-        base=routeTo(p,base,target,workplane(p,plane),plane.snap,drawDiameter??base.diameter)
+        if(plane.mode&&plane.mode!=='manual')base=routeTo(p,base,target,workplane(p,plane),plane.snap,drawDiameter??base.diameter)
+        else base=manualRoutePoint(p,base,target,drawDiameter??base.diameter)
         started=true
       }
       stroke={id:e.pointerId,x:e.clientX,y:e.clientY,base,started,samples:[],drag:false}
-      schedulePreview(e.clientX,e.clientY,e.pointerType==='touch')
+      schedulePreview(e.clientX,e.clientY,e.pointerType==='touch',e.altKey)
     }
+    const updateTranslationSnap=(e:PointerEvent)=>transform.setTranslationSnap(!e.altKey&&ref.current.step?ref.current.step/1000:null)
     const move=(e:PointerEvent)=>{
       if(ref.current.mode!=='pipe'||touches.size>1||e.pointerType==='touch'&&!stroke||stroke?.cancel)return
       if(stroke&&stroke.id===e.pointerId&&Math.hypot(e.clientX-stroke.x,e.clientY-stroke.y)>12)stroke.drag=true
-      schedulePreview(e.clientX,e.clientY,e.pointerType==='touch')
+      schedulePreview(e.clientX,e.clientY,e.pointerType==='touch',e.altKey)
     }
     const up=(e:PointerEvent)=>{
       touches.delete(e.pointerId)
       if(controller.handled(e)||e.button!==0)return
-      const {mode,onPick,onRoute}=ref.current
+      const {mode,onPick,onRoute,plane=defaultPlane}=ref.current
       if(mode==='pipe'){
         if(stroke?.id!==e.pointerId)return
         const s=stroke;stroke=undefined
         resetGhost();draftGuide.visible=true
-        if(s.cancel)return
+        if(s.cancel||(!plane.mode||plane.mode==='manual')&&s.drag)return
         if(s.started&&!s.drag){onRoute?.(s.base,false);return}
-        const q=pick(e.clientX,e.clientY,e.pointerType==='touch',true)
+        const q=pick(e.clientX,e.clientY,e.pointerType==='touch',true,e.altKey)
         const newDraft=candidate(s.base,q,s.samples,s.preferred)
         if(newDraft&&newDraft.points.length>s.base.points.length)onRoute?.(newDraft,!!(q.anchor||q.branch))
         else if(s.started)onRoute?.(s.base,false)
@@ -497,7 +525,7 @@ export function Scene(props:Props){
       e.preventDefault()
       if(ref.current.mode==='pipe')return
       const q=pick(e.clientX,e.clientY,false)
-      if(q.branch||q.part)ref.current.onPick({...q,context:true})
+      if(q.branch||q.part||q.id)ref.current.onPick({...q,context:true})
     }
     const canvas=renderer.domElement
     const controller=installPlacement({
@@ -510,6 +538,7 @@ export function Scene(props:Props){
       }
     })
     placement.current=controller
+    canvas.addEventListener('pointerdown',updateTranslationSnap,{capture:true});canvas.addEventListener('pointermove',updateTranslationSnap,{capture:true})
     canvas.addEventListener('pointerdown',down,{capture:true});canvas.addEventListener('pointermove',move)
     canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('pointerleave',leave);canvas.addEventListener('contextmenu',menu)
     const lose=(e:Event)=>{
@@ -554,6 +583,7 @@ export function Scene(props:Props){
     })
     return ()=>{
       active=false
+      canvas.removeEventListener('pointerdown',updateTranslationSnap,true);canvas.removeEventListener('pointermove',updateTranslationSnap,true)
       canvas.removeEventListener('webglcontextlost',lose)
       canvas.removeEventListener('webglcontextrestored',restore)
       controller.dispose();placement.current=null
@@ -576,7 +606,8 @@ export function Scene(props:Props){
     e.transform.detach();clear(e.content);clear(e.guides);clear(e.ports)
     if(!options.presentation)e.guides.add(grid(p,dark))
     e.content.add(roomGeometry(p.room,options,e.draw))
-    for(const u of options.only==='pipes'?[]:p.units){
+    const visibleUnits=options.only==='pipes'?[]:p.units.filter(u=>!options.hiddenUnits?.includes(u.id))
+    for(const u of visibleUnits){
       const g=unitGeometry(u,options,e.draw)
       if(selected[0]===u.id&&!u.locked&&mode==='rotate'){
         const pivot=vec(rotation?.pivot??[0,0,0])
@@ -593,7 +624,7 @@ export function Scene(props:Props){
         e.content.add(g)
         if(selected[0]===u.id&&!u.locked&&mode==='move')e.transform.attach(g)
       }
-      if(!options.presentation&&(selected.includes(u.id)||invalid.includes(u.id)||options.technical)){
+      if(!options.presentation&&(selected.includes(u.id)||invalid.includes(u.id)||options.technical||['boiler','exchanger','tank'].includes(u.item.shape))){
         const [w,h,d]=u.item.size.map(n=>n/1000+.014)
         const box=new T.BoxGeometry(w,h,d)
         const frame=new T.LineSegments(new T.EdgesGeometry(box),new T.LineBasicMaterial({color:invalid.includes(u.id)?'#e84b3c':selected.includes(u.id)?'#2565e8':'#84919f',transparent:true,opacity:.88}))
@@ -618,10 +649,11 @@ export function Scene(props:Props){
       e.content.add(g)
     }
     if(options.only!=='equipment')e.content.add(mountGeometry(p,network))
-    if(!options.presentation&&(mode==='pipe'||mode==='measure'||options.technical))for(const u of p.units)e.ports.add(...portMarkers(u))
+    if(!options.presentation&&(mode==='pipe'||mode==='measure'||options.technical))for(const u of visibleUnits)e.ports.add(...portMarkers(u))
     styleContent(p,selected,e.content,e.ports,options.renderStyle)
     e.transform.setMode(mode==='rotate'?'rotate':'translate')
-    e.transform.showX=e.transform.showY=e.transform.showZ=true
+    const locks=mode==='move'?p.units.find(u=>u.id===selected[0])?.axisLocks:undefined
+    e.transform.showX=!locks?.[0];e.transform.showY=!locks?.[1];e.transform.showZ=!locks?.[2]
     e.transform.setSpace(mode==='rotate'?rotation?.space??'world':'world')
     e.transform.setTranslationSnap(step?step/1000:null)
     e.transform.setRotationSnap(rotation?.step?rotation.step*Math.PI/180:null)
@@ -634,6 +666,20 @@ export function Scene(props:Props){
     const e=engine.current
     if(!e)return
     e.resetGhost();clear(e.draft);e.draft.visible=true
+    const previous=e.guides.getObjectByName('route-plane')
+    if(previous){disposeGenerated(previous);previous.removeFromParent()}
+    if(mode==='pipe'&&plane){
+      const wp=workplane(p,plane),size=Math.max(p.room.width,p.room.depth,p.room.height)
+      const center:Vec=[p.room.width/2,p.room.height/2,p.room.depth/2]
+      const middle=add(wp.origin,add(mul(wp.u,dot(sub(center,wp.origin),wp.u)),mul(wp.v,dot(sub(center,wp.origin),wp.v))))
+      const corners=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>vec(add(middle,add(mul(wp.u,x*size*.55),mul(wp.v,y*size*.55)))))
+      const border=new T.Line(new T.BufferGeometry().setFromPoints(corners),new T.LineBasicMaterial({color:'#5483c5',transparent:true,opacity:.56,depthTest:false}))
+      border.userData={disposeGeometry:true,disposeMaterial:true};border.renderOrder=89
+      const group=new T.Group()
+      group.name='route-plane'
+      group.add(border)
+      e.guides.add(group)
+    }
     if(mode==='pipe'&&draft?.points.length){
       const copies=draftParallels(p,draft,plane??defaultPlane,false)
       const project={...p,pipes:[...p.pipes.filter(l=>l.id!==draft.id),draft,...copies]}
@@ -641,7 +687,7 @@ export function Scene(props:Props){
       for(const pipe of [draft,...copies])e.draft.add(renderDraft(project,pipe,network))
     }
     e.draw()
-  },[p,mode,draft,plane,drawDiameter])
+  },[p,mode,draft,plane,drawDiameter,selected,selectedPart,options,step,dark,invalid,network,rotation])
   useEffect(()=>{
     const e=engine.current
     if(!e||mode!=='pipe'||!draft)return

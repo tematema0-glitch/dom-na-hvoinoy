@@ -63,3 +63,28 @@
 .rotation-row .axis-x{color:#bd332d}.rotation-row .axis-y{color:#13734c}.rotation-row .axis-z{color:#1b58bf}
 .rotation-controls summary{cursor:pointer;padding:6px 4px}
 @media(max-width:900px){.rotation-controls{bottom:8px;max-height:52%;overflow:auto}.rotation-controls :is(button,select,input:not([type=checkbox])){min-height:44px}}
+
+@media(min-width:901px){
+  .studio2 .cad-workspace{grid-template-columns:min(var(--cad-left),27vw) minmax(0,1fr) min(var(--cad-right),39vw)}
+  .studio2 .cad-workspace.no-left{grid-template-columns:minmax(0,1fr) min(var(--cad-right),39vw)}
+  .studio2 .cad-workspace.no-right{grid-template-columns:min(var(--cad-left),27vw) minmax(0,1fr)}
+  .studio2 .cad-workspace.no-left.no-right{grid-template-columns:minmax(0,1fr)}
+  .studio2 .cad-workspace>.sidebar{position:relative}
+}
+.cad-panel-resize{position:absolute;inset:0 auto 0 0;width:8px;z-index:6;cursor:ew-resize;touch-action:none}
+.cad-panel-resize.left{left:auto;right:0}
+.cad-panel-resize:hover,.cad-panel-resize:focus-visible{background:#4583ca42}
+@media(max-width:900px){.cad-panel-resize{display:none}}
+.studio2 .cad-workspace .sidebar-body{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.studio2 .cad-workspace .inspector .paired,
+.studio2 .cad-workspace .inspector .cad-position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.studio2 .cad-workspace .inspector .triple{grid-template-columns:repeat(3,minmax(0,1fr))}
+.studio2 .cad-workspace .inspector fieldset,
+.studio2 .cad-workspace .inspector .field,
+.studio2 .cad-workspace .inspector .field input,
+.studio2 .cad-workspace .inspector .field select{min-width:0;max-width:100%}
+.studio2 .cad-workspace .inspector :is(.field,.hint,.toggle-row,.detail) {overflow-wrap:anywhere}
+.studio2 .cad-workspace .inspector .paired button{min-width:0;white-space:normal}
+.cad-axis-locks,.cad-tee-angles{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center}
+.cad-axis-locks label{display:flex;gap:4px;align-items:center;font-size:.72rem}
+.studio2 .viewport .live-pipe{max-width:calc(100% - 22px);white-space:normal;overflow-wrap:anywhere}

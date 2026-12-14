@@ -1,5 +1,5 @@
 import { axisOrientation, compose, conjugate, rotated, unitOrientation, yaw, type Orientation } from './orientation'
-import { type Pipe, type PipeLink, type Project, type Vec, type Item, type InlinePart, anchored, distance, makeSmartPipe, matchingNodeIds, pipePoints, portVector, pressSystem, segmentDiameter, uid } from './model'
+import { type Pipe, type PipeLink, type Project, type Vec, type Item, type InlinePart, anchored, distance, fittingNodeKey, makeSmartPipe, matchingNodeIds, pipePoints, portVector, pressSystem, segmentDiameter, uid } from './model'
 import { add, atDistance, defaultPlane, dot, length, mul, norm, roundVec, routeTo, sub, workplane } from './routing'
 import { detachPipeEnd, pipeRelinks } from './topology'
 import { planNetwork, tapCatalog } from './engineering'
@@ -56,11 +56,62 @@ export function splitRouteAt(p:Project,pipe:Pipe,i:number,fraction:number,downst
   return next
 }
 
+export function resizeRun(p:Project,pipe:Pipe,segment:number,size:number):Pipe|undefined{
+  if(pipe.parallel||!Number.isFinite(size)||size<.6)return
+  const points=pipePoints(p,pipe),a=points[segment],b=points[segment+1]
+  if(!a||!b||distance(a,b)<.6)return
+  if(segment+1===points.length-1&&(pipe.end||pipe.branchEnd)){
+    if(segment===0&&(pipe.start||pipe.branchStart))return
+    points[segment]=atDistance(b,a,size)
+  }else points[segment+1]=atDistance(a,b,size)
+  if(points.slice(1).some((q,i)=>distance(q,points[i])<.6))return
+  return {...pipe,points}
+}
+
+export function deleteRun(p:Project,pipe:Pipe,segment:number):string|undefined{
+  if(segment<0||segment>=pipe.points.length-1||pipe.points.length<3)return 'Для удаления последнего участка удалите трубопровод.'
+  if(pipe.parallel||p.pipes.some(l=>l.parallel?.parent===pipe.id)||p.mounts?.some(m=>m.pipe===pipe.id))
+    return 'Перед удалением отсоедините параллельные трубы и опоры.'
+  if(pipe.inline?.some(f=>f.segment===segment)||p.pipes.some(l=>[l.branchStart,l.branchEnd].some(b=>b?.pipe===pipe.id&&b.segment===segment)))
+    return 'Сначала отсоедините арматуру и подключения этого участка.'
+  const pts=pipePoints(p,pipe),ids=matchingNodeIds(pipe),ds=pts.slice(1).map((_,i)=>segmentDiameter(pipe,i))
+  const leftSize=segment+1,rightStart=segment+1
+  const hasLeft=leftSize>=2,hasRight=pts.length-rightStart>=2,rightId=hasLeft?uid():pipe.id
+  const left:Pipe={...pipe,points:pts.slice(0,leftSize),diameters:ds.slice(0,segment),nodeIds:ids.slice(0,leftSize),
+    end:undefined,branchEnd:undefined,ends:pipe.ends?[pipe.ends[0],'none']:undefined}
+  const right:Pipe={...pipe,id:rightId,points:pts.slice(rightStart),diameters:ds.slice(rightStart),nodeIds:ids.slice(rightStart),
+    start:undefined,branchStart:undefined,ends:pipe.ends?['none',pipe.ends[1]]:undefined}
+  left.inline=pipe.inline?.filter(f=>f.segment<segment)
+  right.inline=pipe.inline?.filter(f=>f.segment>segment).map(f=>({...f,segment:f.segment-rightStart}))
+  if(pipe.fittingsAt){
+    left.fittingsAt={};right.fittingsAt={}
+    for(let i=1;i<pts.length-1;i++){
+      if(i===segment||i===segment+1)continue
+      const fit=pipe.fittingsAt[fittingNodeKey(pipe,i)]
+      if(fit)(i<segment?left:right).fittingsAt!['node:'+ids[i]]=fit
+    }
+    for(const key of ['start','branchStart','end','branchEnd'] as const){
+      const value=pipe.fittingsAt[key]
+      if(value)(key==='start'||key==='branchStart'?left:right).fittingsAt![key]=value
+    }
+  }
+  const index=p.pipes.findIndex(l=>l.id===pipe.id)
+  p.pipes.splice(index,1,...[...(hasLeft?[left]:[]),...(hasRight?[right]:[])])
+  for(const l of p.pipes)for(const key of ['branchStart','branchEnd'] as const){
+    const old=l[key]
+    if(old?.pipe===pipe.id&&old.segment>segment)l[key]={...old,pipe:rightId,segment:old.segment-rightStart}
+  }
+  for(const dim of p.dimensions??[])for(const r of [dim.a,dim.b]){
+    if(r.pipe?.pipe!==pipe.id)continue
+    if(r.pipe.segment===segment)delete r.pipe
+    else if(r.pipe.segment>segment)r.pipe={...r.pipe,pipe:rightId,segment:r.pipe.segment-rightStart}
+  }
+}
 export function shiftRun(p:Project,pipe:Pipe,i:number,offset:Vec):Pipe|undefined{
   if(pipe.parallel||i<0||i>=pipe.points.length-1)return
   if(i===0&&(pipe.start||pipe.branchStart)||i===pipe.points.length-2&&(pipe.end||pipe.branchEnd))return
   const points=pipePoints(p,pipe)
-  for(const node of [i,i+1])points[node]=roundVec(add(points[node],offset))
+  for(const node of [i,i+1])points[node]=add(points[node],offset)
   if(points.slice(1).some((pt,j)=>distance(pt,points[j])<.6))return
   return {...pipe,points}
 }
@@ -163,14 +214,21 @@ export function moveEquipment(p:Project,units:string[],a:{id:string;at:Vec;angle
       if(!ids.includes(u.id))return u
       const offset=u.at.map((n,i)=>n-current.at[i]) as Vec
       const relative=a.orientation?rotated(offset,turn):offset
-      const at=relative.map((n,i)=>a.orientation?n+a.at[i]:Math.round((n+a.at[i])*100)/100) as Vec
+      const at=relative.map((n,i)=>n+a.at[i]) as Vec
       const orientation=a.orientation||u.orientation?compose(turn,unitOrientation(u)):undefined
-      return {...u,at,orientation,angle:orientation?yaw(orientation):Math.round((u.angle+angle)*100)/100}
+      return {...u,at,orientation,angle:orientation?yaw(orientation):u.angle+angle}
     })}
     next.pipes=p.pipes.map(l=>{
       if(![l.start?.unit,l.end?.unit].some(id=>id&&ids.includes(id)))return l
+      const movedEnds=(['start','end'] as const).filter(edge=>{
+        const anchor=l[edge]
+        if(!anchor||!ids.includes(anchor.unit))return false
+        const before=anchored(p,anchor),after=anchored(next,anchor)
+        return !before||!after||distance(before.at,after.at)>1e-6||distance(portVector(before.u,before.pin),portVector(after.u,after.pin))>1e-6
+      })
+      if(!movedEnds.length)return l
       const q=structuredClone(l)
-      if(!detach&&q.smart){
+      if(!detach&&q.smart&&!q.manual){
         const slide=slideElbows(p,next,q,ids)
         if(slide)return slide
         if(!preview&&q.points.length===2&&(q.start||q.end)){
@@ -178,11 +236,11 @@ export function moveEquipment(p:Project,units:string[],a:{id:string;at:Vec;angle
           if(proposal.pipe)return proposal.pipe
         }
       }
-      for(const edge of ['start','end'] as const){
+      for(const edge of movedEnds){
         const anchor=q[edge]
         if(!anchor||!ids.includes(anchor.unit))continue
         if(detach){detachPipeEnd(p,q,edge);continue}
-        if(!q.smart)continue
+        if(!q.smart||q.manual)continue
         const first=edge==='start',existing=pipePoints(p,l)
         const segment=first?0:q.points.length-2
         const referenced=q.inline?.some(f=>f.segment===segment)||p.pipes.some(t=>[t.branchStart,t.branchEnd].some(b=>b?.pipe===q.id&&b.segment===segment))

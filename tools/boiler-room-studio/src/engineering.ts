@@ -248,11 +248,27 @@ export function planNetwork(project:Project):Network {
         warn(s,'compatibility','разные слои или системы соединений. Проверьте назначение труб и материал',link.at);continue
       }
       const index=isEnd?s.axes.length-1:0,branch=socket(s,index,isEnd)
+      const along=clamp(l.fraction,0,1)*ax.len
+      const base={route:parent.pipe.id,segment:l.segment,s:along,diameter:ax.d}
+      const atStart=l.fraction===0&&l.segment===0,atEnd=l.fraction===1&&l.segment===parent.axes.length-1
+      if((atStart||atEnd)&&(s.pipe.manual||parent.pipe.manual)){
+        const edge=atStart?'start':'end'
+        if(parent.pipe[edge]||parent.pipe[atStart?'branchStart':'branchEnd']||parent.pipe.ends?.[atStart?0:1]==='cap'){
+          warn(s,'compatibility','торец другой трубы занят или закрыт',link.at);continue
+        }
+        const terminal=socket(parent,l.segment,atEnd)
+        if(ax.d!==branch.diameter||dot(terminal.direction,branch.direction)>-.999){
+          warn(s,'compatibility','для прямой муфты трубы должны быть соосны и иметь один наружный диаметр',link.at);continue
+        }
+        if(make(s,key,'coupler',link.at,[terminal,branch],[ax.d,ax.d])){
+          const open=issues.findIndex(w=>w.id===parent.pipe.id&&w.kind==='open'&&w.at&&distance(w.at,link.at)<.01)
+          if(open>=0)issues.splice(open,1)
+        }
+        continue
+      }
       if(Math.abs(dot(ax.dir,branch.direction))>.025&&(s.pipe.smart||parent.pipe.smart)){
         warn(s,'geometry','ответвление должно выходить под 90° к трубе',link.at);continue
       }
-      const along=clamp(l.fraction,0,1)*ax.len
-      const base={route:parent.pipe.id,segment:l.segment,s:along,diameter:ax.d}
       make(s,key,'tee',link.at,[{...base,direction:mul(ax.dir,-1)},{...base,direction:ax.dir},branch],[ax.d,ax.d,branch.diameter])
     }
   }
@@ -273,7 +289,7 @@ export function planNetwork(project:Project):Network {
           return
         }
         const minGap=Math.max(prior?.minStraight??0,next?.minStraight??0,
-          prior&&next&&isInox(s.pipe)?inoxPipe(ax.d)?.gap??0:0)
+          (prior||from===0&&connectedStart&&ax.startSeat!==undefined)&&(next||to===ax.len&&connectedEnd&&ax.endSeat!==undefined)&&isInox(s.pipe)?inoxPipe(ax.d)?.gap??0:0)
         if(exposed+.0001<minGap)warn(s,'geometry',`между торцами ${fmt(exposed)} мм. Нужно не менее ${fmt(minGap)} мм`,add(ax.a,mul(ax.dir,from)))
         spans.push({route:s.pipe.id,segment:i,a:add(ax.a,mul(ax.dir,from)),b:add(ax.a,mul(ax.dir,to)),from,to,diameter:ax.d,
           length:exposed,minGap,stockLength:exposed+(insertion??0)+(allowance??0),

@@ -1,3 +1,7 @@
+import type { Orientation } from './orientation'
+import { roomWithContour, validRoomContour } from './roomShape'
+import { anchorFor } from './model'
+import { isPortTaken } from './topology'
 import {ProductBrowser} from './ProductBrowser'
 import { RoomPlanner } from './RoomPlanner'
 import { PositionTools } from './cadPanels'
@@ -8,8 +12,8 @@ import { useStore } from './storage'
 import { IconButton, Num, Section, Select, Txt, ItemPreview, fileData } from './ui'
 
 type Commit=(fn:(p:Project)=>void)=>void
-export function CatalogPanel({p,library,onAdd,onLibrary,close,tab,setTab,commit}:{p:Project;library:Item[];onAdd:(i:Item)=>void;onLibrary:()=>void;close:()=>void;tab:string;setTab:(s:string)=>void;commit:Commit}){
-  return <aside className="sidebar catalog-panel"><div className="panel-title"><div><Box size={18}/><h2>Библиотека</h2></div><IconButton label="Свернуть библиотеку" onClick={close}><PanelLeftClose size={17}/></IconButton></div>
+export function CatalogPanel({resize,p,library,onAdd,onLibrary,close,tab,setTab,commit}:{resize?:React.ReactNode;p:Project;library:Item[];onAdd:(i:Item)=>void;onLibrary:()=>void;close:()=>void;tab:string;setTab:(s:string)=>void;commit:Commit}){
+  return <aside className="sidebar catalog-panel">{resize}<div className="panel-title"><div><Box size={18}/><h2>Библиотека</h2></div><IconButton label="Свернуть библиотеку" onClick={close}><PanelLeftClose size={17}/></IconButton></div>
     <div className="side-tabs">
       <button className={tab==='catalog'?'current':''} onClick={()=>setTab('catalog')}><Grid2X2 size={15}/> Каталог</button>
       <button className={tab==='layers'?'current':''} onClick={()=>setTab('layers')}><Layers3 size={16}/> Слои</button>
@@ -27,8 +31,8 @@ export function CatalogPanel({p,library,onAdd,onLibrary,close,tab,setTab,commit}
   </aside>
 }
 
-type UnitProps={u:Unit;p:Project;commit:Commit;transform:(id:string,at:Vec,angle:number)=>void;duplicate:()=>void;remove:()=>void;saved:(i:Item)=>void;selection:string[];configure:(tab?:'body'|'ports')=>void}
-function UnitFields({u,p,commit,transform,duplicate,remove,saved,selection,configure}:UnitProps){
+type UnitProps={u:Unit;p:Project;commit:Commit;transform:(id:string,at:Vec,angle:number,orientation?:Orientation)=>void;duplicate:()=>void;remove:()=>void;saved:(i:Item)=>void;selection:string[];configure:(tab?:'body'|'ports')=>void;routeFrom:(u:Unit,i:number)=>void;spin:(u:Unit,n:number)=>void}
+function UnitFields({u,p,commit,transform,duplicate,remove,saved,selection,configure,routeFrom,spin}:UnitProps){
   const [tab,setTab]=useState('props')
   const patch=(fn:(u:Unit)=>void)=>commit(d=>fn(d.units.find(x=>x.id===u.id)!))
   const [w,h,d]=u.item.size
@@ -41,6 +45,11 @@ function UnitFields({u,p,commit,transform,duplicate,remove,saved,selection,confi
     <div className="sidebar-body inspector-body">
     {tab==='props'?<>
       <PositionTools u={u} p={p} commit={commit} transform={transform} selection={selection}/>
+      {u.item.shape==='press-tee'&&<Section name="Ответвление тройника">
+        <Num label="Угол ответвления" value={u.teeSpin??0} suffix="°" onChange={n=>spin(u,n)}/>
+        <div className="cad-tee-angles">{[0,90,180,270].map(n=><button className="subtle" key={n} onClick={()=>spin(u,n)}>{n}°</button>)}</div>
+        {!isPortTaken(p,anchorFor(u,2))&&<button className="subtle full spaced" onClick={()=>routeFrom(u,2)}>Проложить от ответвления</button>}
+      </Section>}
       <Section name="Конфигурация">
         <button className="subtle full" onClick={()=>configure('body')}><PencilRuler size={16}/> Размеры и патрубки</button>
         {u.item.config&&<p className="hint spaced">{u.item.config.family==='group'?(u.item.config.hand==='left'?'Насос слева':'Насос справа'):u.item.config.volume&&['vessel','boiler-tank'].includes(u.item.config.family)?u.item.config.volume+' л · универсальная модель':'Параметрическая модель'}</p>}
@@ -60,7 +69,7 @@ function UnitFields({u,p,commit,transform,duplicate,remove,saved,selection,confi
       {u.item.ports.length===0&&<p className="hint">У модели нет заданных подключений</p>}
       {u.item.ports.map((a,i)=>{
         const at=portAt(u,a)
-        return <div className="point-row" key={i}><strong>{a.name}</strong><code>{at.map(fmt).join(' / ')} mm</code><span className="hint">Ø{fmt(a.diameter)} мм · {a.type??'Подключение'}</span></div>
+        return <div className="point-row" key={i}><strong>{a.name}</strong><code>{at.map(fmt).join(' / ')} mm</code><span className="hint">Ø{fmt(a.diameter)} мм · {a.type??'Подключение'}</span>{!isPortTaken(p,anchorFor(u,i))&&a.status!=='reserve'&&a.status!=='unused'&&a.function!=='service'&&<button className="subtle" onClick={()=>routeFrom(u,i)}>Начать трубу</button>}</div>
       })}
       {p.pipes.some(l=>l.start?.unit===u.id||l.end?.unit===u.id)&&<button className="subtle full" onClick={()=>commit(d=>{
         for(const l of d.pipes){
@@ -118,7 +127,11 @@ export function RoomFields({p,commit,notice}:{p:Project;commit:Commit;notice:(s:
   }
   const changeOpening=(id:string,fn:(o:Opening)=>void)=>patch(r=>fn(r.openings.find(o=>o.id===id)!))
   const add=(type:string)=>patch(r=>r.openings.push({id:uid(),type,wall:0,offset:200,width:type==='Дверь'?900:type==='Окно'?800:200,height:type==='Дверь'?2050:type==='Окно'?650:250,sill:type==='Дверь'?0:type==='Окно'?1400:1800,swing:'Внутрь, вправо'}))
-  const pointEdit=(i:number,j:number,n:number)=>patch(r=>{r.outline??=outline(r);r.outline[i][j]=n})
+  const pointEdit=(i:number,j:number,n:number)=>{
+    const vertices=structuredClone(outline(r));vertices[i][j]=n
+    if(!validRoomContour(vertices)){notice('Контур пересекает себя или содержит слишком короткую стену.');return}
+    commit(d=>d.room=roomWithContour(d.room,vertices))
+  }
   const [custom,setCustom]=useState(!!r.outline)
   return <>
     <RoomPlanner p={p} commit={commit} notice={notice}/>
@@ -130,7 +143,7 @@ export function RoomFields({p,commit,notice}:{p:Project;commit:Commit;notice:(s:
         {r.roof?<div className="field"><span>Верх скатов</span><strong>{fmt(r.height)} мм</strong></div>:<Num label="Потолок Y" min={500} max={12000} value={r.height} onChange={v=>dims('height',v)} suffix="мм"/>}
         <Num label="Толщина стен" min={25} max={1500} value={r.thickness} onChange={v=>dims('thickness',v)} suffix="mm"/>
       </div>
-      <Select label="Контур" value={custom?'custom':r.outline?'l':'rect'} options={[{value:'rect',label:'Прямоугольный'},{value:'l',label:'Г-образный'},{value:'custom',label:'Произвольный'}]} onChange={v=>{
+      <Select label="Контур" value={!r.outline?'rect':custom?'custom':'l'} options={[{value:'rect',label:'Прямоугольный'},{value:'l',label:'Г-образный'},{value:'custom',label:'Произвольный'}]} onChange={v=>{
         setCustom(v==='custom')
         if(v==='rect')patch(r=>{delete r.outline;r.openings=r.openings.filter(o=>o.wall<4)})
         else if(v==='l')patch(r=>{const {width:w,depth:d}=r;r.outline=[[0,0],[w,0],[w,d*.57],[w*.6,d*.57],[w*.6,d],[0,d]]})
@@ -180,11 +193,11 @@ export function RoomFields({p,commit,notice}:{p:Project;commit:Commit;notice:(s:
     </Section>
   </>
 }
-export function Inspector({p,selection,commit,transform,duplicate,remove,close,roomMode,children,notice,configure}:{p:Project;selection:string[];commit:Commit;transform:UnitProps['transform'];duplicate:()=>void;remove:()=>void;close:()=>void;roomMode:boolean;children?:React.ReactNode;notice:(s:string)=>void;configure:(tab?:'body'|'ports')=>void}){
+export function Inspector({resize,p,selection,commit,transform,duplicate,remove,close,roomMode,children,notice,configure,routeFrom,spin}:{resize?:React.ReactNode;p:Project;selection:string[];commit:Commit;transform:UnitProps['transform'];duplicate:()=>void;remove:()=>void;close:()=>void;roomMode:boolean;children?:React.ReactNode;notice:(s:string)=>void;configure:(tab?:'body'|'ports')=>void;routeFrom:(u:Unit,i:number)=>void;spin:(u:Unit,n:number)=>void}){
   const u=p.units.find(u=>u.id===selection[0]),l=p.pipes.find(l=>l.id===selection[0])
   const save=useStore(s=>s.saveItem)
-  return <aside className="sidebar inspector"><div className="panel-title"><div><Settings2 size={18}/><h2>{roomMode?'Помещение':'Свойства'}</h2></div><IconButton label="Свернуть свойства" onClick={close}><PanelRightClose size={17}/></IconButton></div>
-    {children?<div className="sidebar-body inspector-body">{children}</div>:roomMode?<div className="sidebar-body inspector-body"><RoomFields key={p.id} p={p} commit={commit} notice={notice}/></div>:u?<UnitFields key={u.id} u={u} p={p} commit={commit} transform={transform} duplicate={duplicate} remove={remove} selection={selection} configure={configure} saved={i=>{save(i);notice('Модель добавлена в библиотеку')}}/>:l?
+  return <aside className="sidebar inspector">{resize}<div className="panel-title"><div><Settings2 size={18}/><h2>{roomMode?'Помещение':'Свойства'}</h2></div><IconButton label="Свернуть свойства" onClick={close}><PanelRightClose size={17}/></IconButton></div>
+    {children?<div className="sidebar-body inspector-body">{children}</div>:roomMode?<div className="sidebar-body inspector-body"><RoomFields key={p.id} p={p} commit={commit} notice={notice}/></div>:u?<UnitFields key={u.id} u={u} p={p} commit={commit} transform={transform} duplicate={duplicate} remove={remove} selection={selection} configure={configure} routeFrom={routeFrom} spin={spin} saved={i=>{save(i);notice('Модель добавлена в библиотеку')}}/>:l?
       <><div className="sidebar-body inspector-body"><PipeFields key={l.id} pipe={l} p={p} change={fn=>commit(d=>fn(d.pipes.find(p=>p.id===l.id)!))}/></div><div className="inspector-footer"><IconButton label="Удалить трубопровод" onClick={remove}><Trash2 size={17}/></IconButton></div></>:
       <div className="empty-inspector"><BrickWall size={27}/><p>Выберите элемент на сцене</p><small>Здесь появятся координаты, размеры и подключения.</small></div>}
   </aside>

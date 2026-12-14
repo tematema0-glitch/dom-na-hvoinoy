@@ -14,36 +14,71 @@ export const axes:Vec[]=[[1,0,0],[0,1,0],[0,0,1]]
 export const roundVec=(p:Vec)=>p.map(round) as Vec
 export const atDistance=(a:Vec,b:Vec,n:number)=>add(a,mul(norm(sub(b,a)),n))
 
-export type PlaneKind='wall'|'horizontal'|'floor'|'vertical'|'custom'
+export type PlaneKind='xy'|'xz'|'yz'|'wall'|'horizontal'|'floor'|'vertical'|'custom'
 export type SnapMode='ortho'|'diag'|'free'
 export type RoutingMode='manual'|'auto'|'via'|'parallel'
 export type Workplane={
   kind:PlaneKind; wall:number; height:number; depth:number; yaw:number; tilt:number; snap:SnapMode;
-  mode?:RoutingMode; gap?:number; count?:number; shift?:string; companionLayer?:string; setback?:number
+  mode?:RoutingMode; ports?:boolean; ends?:boolean; gap?:number; count?:number; shift?:string; companionLayer?:string; setback?:number
 }
-export const defaultPlane:Workplane={kind:'wall',wall:0,height:1100,depth:320,yaw:0,tilt:40,snap:'ortho',mode:'auto'}
+export const defaultPlane:Workplane={kind:'wall',wall:0,height:1100,depth:100,yaw:0,tilt:40,snap:'free',mode:'manual',ports:true,ends:true}
 export type Plane={origin:Vec;u:Vec;v:Vec;n:Vec}
 export function workplane(p:Project,c:Workplane):Plane {
   if(c.kind==='wall'){
     const poly=outline(p.room),i=clamp(c.wall,0,poly.length-1),a=poly[i],b=poly[(i+1)%poly.length]
     const u=norm([b[0]-a[0],0,b[1]-a[1]]),v=axes[1]
-    const n=cross(u,v)
+    const area=poly.reduce((n,q,j)=>{const r=poly[(j+1)%poly.length];return n+q[0]*r[1]-r[0]*q[1]},0)
+    const n=mul(cross(u,v),area<0?-1:1)
     return {origin:add([a[0],0,a[1]],mul(n,c.depth)),u,v,n}
   }
-  if(c.kind==='horizontal'||c.kind==='floor')return {origin:[0,c.kind==='floor'?0:c.height,0],u:axes[0],v:axes[2],n:axes[1]}
+  if(c.kind==='xy')return {origin:[0,0,c.depth],u:axes[0],v:axes[1],n:axes[2]}
+  if(c.kind==='yz')return {origin:[c.depth,0,0],u:axes[2],v:axes[1],n:axes[0]}
+  if(c.kind==='xz'||c.kind==='horizontal'||c.kind==='floor')return {origin:[0,c.kind==='floor'?0:c.height,0],u:axes[0],v:axes[2],n:axes[1]}
   const a=c.yaw*Math.PI/180,b=(c.kind==='custom'?c.tilt:0)*Math.PI/180
   const u:Vec=[Math.cos(a),0,Math.sin(a)],v:Vec=[Math.sin(a)*Math.sin(b),Math.cos(b),-Math.cos(a)*Math.sin(b)]
   const n=cross(u,v)
   return {origin:add([0,c.kind==='custom'?c.height:0,0],mul(n,c.depth)),u,v,n}
 }
 export function snapOnPlane(at:Vec,plane:Plane,step:number){
-  if(!step)return roundVec(at)
+  if(!step)return at
   const q=sub(at,plane.origin)
   const snap=(v:number)=>Math.round(v/step)*step
   return add(plane.origin,add(mul(plane.u,snap(dot(q,plane.u))),mul(plane.v,snap(dot(q,plane.v)))))
 }
 function planeAxes(plane:Plane):Vec[]{return [plane.u,plane.v,plane.n]}
 export type RouteTarget={at:Vec; anchor?:Anchor; branch?:PipeLink}
+export function intersectWorkplane(origin:Vec,direction:Vec,plane:Plane):Vec|undefined{
+  const scale=dot(direction,plane.n)
+  if(Math.abs(scale)<1e-8)return
+  const t=dot(sub(plane.origin,origin),plane.n)/scale
+  if(t<0)return
+  const at=add(origin,mul(direction,t))
+  const delta=sub(at,plane.origin)
+  return add(plane.origin,add(mul(plane.u,dot(delta,plane.u)),mul(plane.v,dot(delta,plane.v))))
+}
+
+/** Append one confirmed point. Fitting validation never adds nodes to a manual route. */
+export function manualRoutePoint(p:Project,pipe:Pipe,target:RouteTarget,d:number):Pipe{
+  const last=pipePoints(p,pipe).at(-1)
+  const at=anchored(p,target.anchor)?.at??linkedPoint(p,target.branch)?.at??target.at
+  if(!at.every(Number.isFinite)||last&&(pipe.end||pipe.branchEnd||distance(last,at)<1e-6))return pipe
+  const points=[...pipe.points,[...at] as Vec],nodeIds=[...matchingNodeIds(pipe),uid()]
+  if(!last)return {...pipe,manual:true,points,nodeIds,start:target.anchor,branchStart:target.branch}
+  return {...pipe,manual:true,points,nodeIds,diameters:[...pipe.points.slice(1).map((_,i)=>segmentDiameter(pipe,i)),d],end:target.anchor,branchEnd:target.branch}
+}
+
+export function freePipeEnds(p:Project,exclude?:string){
+  return p.pipes.flatMap(pipe=>{
+    const layer=p.layers.find(l=>l.id===pipe.layer),points=pipePoints(p,pipe)
+    if(pipe.id===exclude||points.length<2||layer?.visible===false||layer?.locked)return []
+    return ([false,true] as const).flatMap(end=>{
+      if((end?pipe.end||pipe.branchEnd:pipe.start||pipe.branchStart)||pipe.ends?.[end?1:0]==='cap')return []
+      const branch:PipeLink={pipe:pipe.id,segment:end?points.length-2:0,fraction:end?1:0}
+      if(p.pipes.some(other=>[other.branchStart,other.branchEnd].some(b=>b?.pipe===branch.pipe&&b.segment===branch.segment&&b.fraction===branch.fraction)))return []
+      return [{branch,at:points[end?points.length-1:0]}]
+    })
+  })
+}
 const lead=(d:number)=>Math.max(62,d*2.15)
 function tapDir(branch:ReturnType<typeof linkedPoint>,toward:Vec,plane:Plane):Vec{
   if(!branch)return zero

@@ -71,3 +71,13 @@
   .studio2 .pipe-ribbon .ribbon-gap {display: none}
   .studio2 .viewport:has(.ribbon-routing) .live-pipe {bottom: 188px}
 }
+
+.studio2 .pipe-ribbon .ribbon-sub{flex-wrap:wrap}
+.studio2 .pipe-ribbon .ribbon-offset{min-width:94px;max-width:156px;flex:1 1 108px}
+.studio2 .pipe-ribbon .ribbon-offset .field{margin:0}
+.studio2 .pipe-ribbon .ribbon-offset small{font-size:.65rem;color:var(--muted)}
+.studio2 .pipe-ribbon .ribbon-finish span{display:inline}
+@media(max-width:560px){
+  .studio2 .pipe-ribbon .ribbon-sub{overflow-x:visible}
+  .studio2 .pipe-ribbon .ribbon-finish{flex:1 1 auto}
+}

@@ -38,6 +38,15 @@ export function aroundPivot(unit:Unit,pivot:Vec,orientation:Orientation):Vec{
   const fixed=unitPoint(unit,pivot)
   return rotated(pivot,orientation).map((n,i)=>fixed[i]-n) as Vec
 }
+// Extrinsic rotations about fixed project axes, applied X then Y then Z.
+export function fromEuler([x,y,z]:Vec){
+  return compose(axisOrientation([0,0,1],z),compose(axisOrientation([0,1,0],y),axisOrientation([1,0,0],x)))
+}
+export function toEuler([x,y,z,w]:Orientation):Vec{
+  const sin=2*(w*y-z*x),deg=180/Math.PI
+  if(Math.abs(sin)>=1-1e-12)return [0,Math.sign(sin)*90,Math.atan2(2*(w*z-x*y),1-2*(x*x+z*z))*deg]
+  return [Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*deg,Math.asin(sin)*deg,Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*deg]
+}
 export function validOrientation(q:unknown):q is Orientation{
   return Array.isArray(q)&&q.length===4&&q.every(Number.isFinite)&&Math.abs(Math.hypot(...q)-1)<1e-6
 }

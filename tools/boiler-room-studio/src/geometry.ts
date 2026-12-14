@@ -319,6 +319,14 @@ export function makeModel(item:Item,onAsset?:()=>void) {
     tube(g,new T.Vector3(-w*.5,h*.42,0),new T.Vector3(w*.5,h*.42,0),d*.24,c,.63,10)
     b(w*.85,h*.11,d*.23,w*.08,h*.83,0,'#ba2c34',.004)
     cy(w*.099,h*.33,0,h*.68,0,metal,0,.65,6)
+  } else if(item.shape==='press-tee'){
+    const center=new T.Vector3(0,d/2,0)
+    for(const p of item.ports){
+      const mouth=vec(p.at)
+      tube(g,center,mouth,p.diameter/1700,c,.90,18)
+      collar(g,center,mouth,p.diameter/2000,c)
+    }
+    return g
   } else if(item.shape==='fitting') {
     const center=new T.Vector3(0,.03,0)
     for(const p of item.ports)tube(g,center,vec(p.at),Math.min(d*.27,p.diameter/1650),c,.62)
@@ -380,7 +388,7 @@ function textureOn(o:T.Mesh|undefined, floor:boolean, w:number,h:number,d?:numbe
   o.material.addEventListener('dispose',()=>tex.dispose())
   void d
 }
-export type SceneOptions = { renderStyle?:'normal'|'wireframe'|'xray'|'mono'|'isolate'; walls: string; ceiling: boolean; floor?:boolean; presentation?:boolean; perspective?:boolean; only: string; technical:boolean; zones:boolean; systemColors:boolean; shadows:boolean; hiddenWalls:number[] }
+export type SceneOptions = { renderStyle?:'normal'|'wireframe'|'xray'|'mono'|'isolate'; walls: string; ceiling: boolean; floor?:boolean; presentation?:boolean; perspective?:boolean; only: string; technical:boolean; zones:boolean; systemColors:boolean; shadows:boolean; hiddenWalls:number[]; hiddenUnits?:string[] }
 export const defaultOptions:SceneOptions={walls:'auto',ceiling:false,only:'all',technical:false,zones:false,systemColors:false,shadows:true,hiddenWalls:[]}
 
 function floorShape(poly:Point[]) {
@@ -663,8 +671,8 @@ export function fittingGeometry(f:Fitting,steel:string){
 export function disposeGenerated(o:T.Object3D){
   o.traverse(n=>{
     if(n.userData.assetReady)n.userData.disposed=true
-    if((n instanceof T.Mesh||n instanceof T.LineSegments)&&n.userData.disposeGeometry)n.geometry.dispose()
-    if((n instanceof T.Mesh||n instanceof T.LineSegments)&&n.userData.disposeMaterial)(n.material as T.Material).dispose()
+    if((n instanceof T.Mesh||n instanceof T.Line)&&n.userData.disposeGeometry)n.geometry.dispose()
+    if((n instanceof T.Mesh||n instanceof T.Line)&&n.userData.disposeMaterial)(n.material as T.Material).dispose()
   })
 }
 export function renderPipe(project:Project,p:Project['pipes'][number],opt:SceneOptions,network?:Network){
@@ -697,8 +705,8 @@ export function mountGeometry(p:Project,network:Network){
   }
   return group
 }
-export function renderDraft(p:Project,pipe:Project['pipes'][number],network:Network){
-  const group=renderPipe(p,{...pipe,color:'#6b90ff'},{...defaultOptions,shadows:false,systemColors:false},network)
+export function renderDraft(p:Project,pipe:Project['pipes'][number],network:Network,collision=false){
+  const group=renderPipe(p,{...pipe,color:collision?'#e45144':'#6b90ff'},{...defaultOptions,shadows:false,systemColors:false},network)
   group.traverse(o=>{o.castShadow=false;o.receiveShadow=false})
   const start=pipe.points.at(-1)
   if(start){

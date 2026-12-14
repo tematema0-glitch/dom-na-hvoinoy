@@ -3,13 +3,24 @@ import { cadWalls } from './cadPlacement'
 import { moveEquipment } from './routeEdits'
 import { syncParallelRoutes } from './parallelLinks'
 
-export function applyConstraints(p:Project){
+export function applyConstraints(p:Project,previous?:Project){
   const walls=cadWalls(p.room)
   for(const u of p.units){
+    const before=previous?.units.find(q=>q.id===u.id)
+    // Constraints act on explicit placement or a changed lock, never on model or port edits.
+    if(previous&&before&&u.at.every((n,i)=>n===before.at[i])&&u.wallLock?.wall===before.wallLock?.wall&&u.wallLock?.gap===before.wallLock?.gap)continue
     const lock=u.wallLock
     if(!lock)continue
     const wall=walls[lock.wall]
-    if(!wall)return 'Стена привязки удалена. Снимите фиксацию в свойствах оборудования.'
+    if(!wall){
+      if(previous)continue
+      return 'Стена привязки удалена. Снимите фиксацию в свойствах оборудования.'
+    }
+    if(previous){
+      if(before&&Math.abs((u.at[0]-before.at[0])*wall.inward[0]+(u.at[2]-before.at[2])*wall.inward[2])>.001)
+        return 'Отступ от стены '+(lock.wall+1)+' зафиксирован у '+u.item.name+'. Снимите фиксацию для перемещения по нормали.'
+      continue
+    }
     const gap=Math.min(...unitBounds(u).corners.map(c=>wall.inward[0]*(c[0]-wall.a[0])+wall.inward[2]*(c[2]-wall.a[2])))
     if(Math.abs(gap-lock.gap)<.02)continue
     const at=u.at.map((v,i)=>v+(lock.gap-gap)*wall.inward[i]) as Vec
@@ -19,7 +30,7 @@ export function applyConstraints(p:Project){
     const moved=moveEquipment(p,[u.id],{id:u.id,at,angle:u.angle},false)
     p.units=moved.units;p.pipes=moved.pipes
   }
-  syncParallelRoutes(p)
+  syncParallelRoutes(p,previous)
 }
 
 export function selectionFor(p:Project,id:string,selected:string[]){

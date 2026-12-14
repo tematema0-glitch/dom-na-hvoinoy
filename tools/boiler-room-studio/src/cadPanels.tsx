@@ -1,3 +1,4 @@
+import { fromEuler, toEuler, unitOrientation, yaw, type Orientation } from './orientation'
 import { useState } from 'react'
 import { Box,Eye,EyeOff,Lock,Ruler,Search,Trash2,Unlock,Waypoints } from 'lucide-react'
 import { type DimensionRef,type Project,type Unit,type Vec,dimensionPoint,distance,fmt,pName,pipePoints,uid,unitBounds } from './model'
@@ -77,7 +78,9 @@ export function GuideDialog({refs,commit,close}:{refs:DimensionRef[];commit:Comm
   </Modal>
 }
 
-export function PositionTools({u,p,commit,transform,selection}:{u:Unit;p:Project;commit:Commit;transform:(id:string,at:Vec,angle:number)=>void;selection:string[]}){
+export function PositionTools({u,p,commit,transform,selection}:{u:Unit;p:Project;commit:Commit;transform:(id:string,at:Vec,angle:number,orientation?:Orientation)=>void;selection:string[]}){
+  const angles=toEuler(unitOrientation(u))
+  const rotate=(i:number,value:number)=>{const next=[...angles] as Vec;next[i]=value;const q=fromEuler(next);transform(u.id,u.at,yaw(q),q)}
   const walls=cadWalls(p.room),dims=movementDistances(p,u),selected=p.units.filter(q=>selection.includes(q.id))
   const [wall,setWall]=useState(''),[axis,setAxis]=useState('0'),[gap,setGap]=useState(120),[count,setCount]=useState(3)
   const [problem,setProblem]=useState(''),[candidate,setCandidate]=useState<Project>()
@@ -92,7 +95,8 @@ export function PositionTools({u,p,commit,transform,selection}:{u:Unit;p:Project
       const angle=Math.atan2(targetWall.inward[0],targetWall.inward[2])*180/Math.PI
       if(unitBounds({...u,at:next,angle}).corners.some(v=>!inRoom(p.room,v[0],v[2]))){setProblem('Габарит выходит за контур помещения');return}
     }
-    transform(u.id,next,Math.atan2(targetWall.inward[0],targetWall.inward[2])*180/Math.PI)
+    const q=fromEuler([0,Math.atan2(targetWall.inward[0],targetWall.inward[2])*180/Math.PI,0])
+    transform(u.id,next,yaw(q),q)
   }
   function applyRow(action:string){
     const connected=p.pipes.filter(l=>selected.some(u=>l.start?.unit===u.id||l.end?.unit===u.id))
@@ -119,14 +123,27 @@ export function PositionTools({u,p,commit,transform,selection}:{u:Unit;p:Project
   return <Section name="Монтажное положение">
     <div className="cad-position-grid">{dims.slice(0,2).map(dim=><Num key={dim.key} label={dim.label} value={dim.value} min={0} suffix="мм" onChange={v=>transform(u.id,resizedPosition(u,dim,v),u.angle)}/>)}</div>
     <div className="cad-position-grid"><Select label="Монтажная стена" value={String(targetWall?.index??0)} options={walls.map(w=>({value:String(w.index),label:'Стена '+(w.index+1)}))} onChange={setWall}/>
-    <Num label="Поворот" value={u.angle} suffix="°" onChange={v=>transform(u.id,u.at,v)}/></div>
+    <Num label="Поворот вокруг Y" value={angles[1]} precision={5} suffix="°" onChange={v=>rotate(1,v)}/></div>
     <div className="paired compact"><button className="subtle" disabled={u.locked||!!u.wallLock} onClick={transfer}>Перенести к стене</button>
     <button className="subtle" disabled={!u.wallLock&&!dims.some(d=>d.key==='wall-'+targetWall?.index)} onClick={lock}>{u.wallLock?'Снять фиксацию':'Фиксировать отступ'}</button></div>
     <details className="plan-details spaced"><summary>Отступы и оси</summary>
       {dims.slice(2).map(dim=><Num key={dim.key} label={dim.label} value={dim.value} min={0} suffix="мм" onChange={v=>transform(u.id,resizedPosition(u,dim,v),u.angle)}/>)}
     </details>
     <details className="plan-details spaced"><summary>Абсолютные координаты</summary>
-      <div className="coords">{['X','Y','Z'].map((key,i)=><Num key={key} label={key} value={u.at[i]} suffix="мм" onChange={v=>{const at=[...u.at] as Vec;at[i]=v;transform(u.id,at,u.angle)}}/>)}</div>
+      <p className="hint">Начало локальных координат корпуса, обычно центр нижней грани.</p>
+      <div className="triple">{['X','Y','Z'].map((key,i)=><fieldset key={key} disabled={!!u.locked||!!u.axisLocks?.[i]}>
+        <Num label={key} value={u.at[i]} suffix="мм" onChange={v=>{const at=[...u.at] as Vec;at[i]=v;transform(u.id,at,u.angle)}}/>
+      </fieldset>)}</div>
+      <div className="cad-axis-locks">{['X','Y','Z'].map((axis,i)=><label key={axis}>
+        <input type="checkbox" checked={!!u.axisLocks?.[i]} onChange={e=>commit(d=>{
+          const item=d.units.find(q=>q.id===u.id)!
+          item.axisLocks??=[false,false,false];item.axisLocks[i]=e.target.checked
+        })}/> Блок. {axis}
+      </label>)}</div>
+    </details>
+    <details className="plan-details spaced"><summary>Повороты X, Y, Z</summary>
+      <p className="hint">Абсолютная ориентация вокруг осей проекта, в порядке X → Y → Z.</p>
+      <fieldset disabled={u.locked}><div className="triple">{angles.map((angle,i)=><Num key={i} label={'Угол '+'XYZ'[i]} value={angle} precision={5} suffix="°" onChange={value=>rotate(i,value)}/>)}</div></fieldset>
     </details>
     <details className="plan-details spaced"><summary>Выравнивание и копирование</summary>
       <div className="cad-position-grid"><Select label="Направление" value={axis} onChange={setAxis} options={[{value:'0',label:'Вдоль X'},{value:'2',label:'Вдоль Z'}]}/>

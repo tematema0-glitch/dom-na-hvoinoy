@@ -233,7 +233,7 @@ export const useStore=create<Store>((set,get)=>{
     commit:(change)=>{
       const {p,past}=get(),next=structuredClone(p)
       change(next)
-      const conflict=applyConstraints(next)
+      const conflict=applyConstraints(next,p)
       if(conflict){window.alert(conflict);return}
       for(const d of next.dimensions??[]){
         const previous=p.dimensions?.find(n=>n.id===d.id)
