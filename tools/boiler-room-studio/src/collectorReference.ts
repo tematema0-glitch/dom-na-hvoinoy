@@ -18,3 +18,13 @@ export function collectorReference(id:string,circuits:number){
   if(id==='mine-collector-12'&&circuits===12)return references[12]
   return undefined
 }
+
+// Identity from supplied seller cards; these are not dimensions of installed pipe ends.
+const identified={
+  'mine-collector-10':{count:10,sku:'VR113-10A',factoryA:506,sellerLength:570,offer:'https://www.ozon.ru/product/284241717/',factory:'https://boiler-gas.ru/content/Docs/katalog-vieir.pdf#page=196'},
+  'mine-collector-12':{count:12,sku:'VR123-12A',factoryA:606,sellerLength:685,offer:'https://www.ozon.ru/product/2001523708/',factory:'https://boiler-gas.ru/content/Docs/katalog-vieir.pdf#page=200'},
+} as const
+export function identifiedCollector(id:string,circuits:number){
+  const found=identified[id as keyof typeof identified]
+  return found?.count===circuits?found:undefined
+}

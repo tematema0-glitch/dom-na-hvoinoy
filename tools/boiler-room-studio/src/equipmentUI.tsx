@@ -1,4 +1,4 @@
-import { collectorReference, vr116Passport } from './collectorReference'
+import { collectorReference, identifiedCollector, vr116Passport } from './collectorReference'
 import { connectionTypes } from './connections'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Check, PencilRuler, Plus, Save, Trash2 } from 'lucide-react'
@@ -26,14 +26,21 @@ function EvidenceList({entries}:{entries:Evidence[]}){
 function CollectorReference({id,circuits}:{id:string;circuits:number}){
   const rows=collectorReference(id,circuits)
   if(!rows)return null
-  return <details className="detail"><summary>Сверить коллектор ViEiR · артикул не подтверждён</summary>
+  const identified=identifiedCollector(id,circuits)
+  return <details className="detail"><summary>{identified?`ViEiR ${identified.sku} · размеры и источники`:'Сверить коллектор ViEiR'}</summary>
+    {identified&&<>
+      <p>Артикул из <a href={identified.offer} target="_blank" rel="noreferrer">карточки владельца</a>. <a href={identified.factory} target="_blank" rel="noreferrer">Заводской каталог</a>: размер A без входных кранов — {identified.factoryA} мм, шаг отводов — 50 мм. Магистраль 1″, отводы под евроконус 3/4″.</p>
+      <p>{identified.sku==='VR123-12A'?<><a href="https://vieir.ru/upload/iblock/642/w5a9uuut7hopvohmzwtcvb5gy80b5i1j.pdf#page=4" target="_blank" rel="noreferrer">Паспорт серии</a>: на общей схеме A — 676 мм для 12 отводов.</>:<><a href="https://vieir.ru/upload/iblock/e77/juyg8qujq4u6z71f6eam8rxbv0sey05t.pdf#page=4" target="_blank" rel="noreferrer">Паспорт серии</a>: на общей схеме A — 526 мм для 10 отводов.</>} Это не отдельные размеры A без кранов для точных артикулов. Не подставлять в модель автоматически.</p>
+      <p>У продавца указано {identified.sellerLength} мм без границ замера. Это не координаты торцов. Размеры модели и связи существующих проектов не заменяются.</p>
+      <p><strong>Другие исполнения для сравнения:</strong></p>
+    </>}
     <p>Справка для {circuits} контуров. Не меняет модель, патрубки и ведомость нарезки.</p>
     <ul>{rows.map(row=><li key={row.sku}><a href={row.url} target="_blank" rel="noreferrer">{row.sku}</a>{' · '}
       {row.series==='116'?<>с кранами, A {row.a} мм по паспорту</>:row.series==='121'?<>без кранов, G 1″ × 3/4″; размеров A/B/C в карточке нет</>:<>с кранами, воздухоотводчик и слив встроены; A {row.a} мм по карточке</>}
     </li>)}</ul>
     <p><a href={vr116Passport} target="_blank" rel="noreferrer">Чертёж VR116</a>: A замеряют с кранами и концевым узлом по размерной линии, B — между осями гребёнок (210–260 мм), C — между соседними выходами (50 мм). У VR123 в карточке те же A/B/C, поэтому одной длины для различения двух серий мало.</p>
     <p>У VR116 выходы под евроконус 3/4″ с наружной резьбой. PEX-a 20×2 мм — размер трубы, не резьбы. Торцы и посадку по этим данным не определить.</p>
-    <p>Для сверки нужен артикул на этикетке или в накладной. Если его нет, сфотографируйте группу спереди целиком, оба торца и маркировку; замерьте общую ширину с арматурой и длину самой гребёнки отдельно.</p>
+    <p>Для уточнения установленной геометрии нужны оба торца, оси гребёнок и размеры сборки с арматурой и без неё.</p>
   </details>
 }
 export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab='body'}:{

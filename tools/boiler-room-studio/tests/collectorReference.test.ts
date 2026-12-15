@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {collectorReference} from '../src/collectorReference'
+import {collectorReference,identifiedCollector} from '../src/collectorReference'
 import {requiresPortSurvey} from '../src/portEvidence'
 import {myBoiler} from '../src/productCatalog'
 
@@ -28,4 +28,13 @@ test('Справка не идентифицирует персональные 
     assert.ok(item.ports.every(requiresPortSurvey))
     assert.deepEqual(item,before)
   }
+})
+
+test('Карточки владельца связывают разные серии с правильными позициями, не подтверждая торцы',()=>{
+  const ten=identifiedCollector('mine-collector-10',10), twelve=identifiedCollector('mine-collector-12',12)
+  assert.deepEqual([ten?.sku,ten?.factoryA,ten?.sellerLength],['VR113-10A',506,570])
+  assert.deepEqual([twelve?.sku,twelve?.factoryA,twelve?.sellerLength],['VR123-12A',606,685])
+  assert.equal(identifiedCollector('mine-collector-10',12),undefined)
+  assert.equal(identifiedCollector('toString',10),undefined)
+  assert.ok(myBoiler.filter(i=>i.id.startsWith('mine-collector-')).every(i=>i.ports.every(requiresPortSurvey)))
 })
