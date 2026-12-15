@@ -12,6 +12,8 @@ import { check } from './validation'
 import { isPortTaken } from './topology'
 import type { Pipe,PipeLink } from './model'
 
+import { projectedPipeLink } from './pipePick'
+
 function projection(view:View,wallPlane:ReturnType<typeof workplane>){
   const front=([x,y]:Vec):Point=>[x,-y],top=([x,,z]:Vec):Point=>[x,z]
   const transforms:Partial<Record<View,(v:Vec)=>Point>>={
@@ -179,6 +181,10 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
       return
     }
     if(e.button!==0||mode==='pipe'&&(!routePress.current||Math.hypot(e.clientX-routePress.current[0],e.clientY-routePress.current[1])>12))return
+    if(mode==='insert'){
+      if(!pickInsertion(e))onPick({context:true})
+      return
+    }
     const at=worldPoint(e)
     if(!at)return
     if(mode==='pipe'&&draft){onRoute(addPoint(draft,at),false);return}
@@ -208,8 +214,29 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
       <polygon points={pts(hi)} onPointerUp={e=>measureFace(e,hi)} fill={color} stroke={active?'#4469f4':'#657586'} vectorEffect="non-scaling-stroke"/>
     </g>
   }
+  function pickInsertion(e:PointerEvent){
+    const svg=ref.current,ctm=svg?.getScreenCTM();if(!svg||!ctm)return false
+    const client=(at:Vec):Point=>{
+      const [x,y]=screen(at),q=new DOMPoint(x,y).matrixTransform(ctm)
+      return [q.x,q.y]
+    }
+    const pointer:Point=[e.clientX,e.clientY],links:PipeLink[]=[]
+    for(const l of routes){
+      const path=pipePoints(p,l)
+      for(let i=0;i<path.length-1;i++){
+        const link=projectedPipeLink(pointer,{xy:client(path[i])},{xy:client(path[i+1])},
+          {pipe:l.id,segment:i,fraction:0},1,e.pointerType==='touch'?10:8)
+        if(link)links.push(link)
+      }
+    }
+    if(!links.length)return false
+    const rect=svg.getBoundingClientRect()
+    onPick({links,context:true,screen:[e.clientX-rect.left,e.clientY-rect.top]})
+    return true
+  }
   const pathHit=(e:PointerEvent,id:string,path:Vec[],i:number)=>{
     const svg=ref.current,ctm=svg?.getScreenCTM();if(!svg||!ctm)return
+    if((mode==='insert'||e.button===2&&mode!=='pipe'&&mode!=='measure')&&pickInsertion(e))return
     const world=new DOMPoint(e.clientX,e.clientY).matrixTransform(ctm.inverse())
     const a=screen(path[i]),b=screen(path[i+1]),dx=b[0]-a[0],dy=b[1]-a[1]
     const fraction=Math.max(0,Math.min(1,((world.x-a[0])*dx+(world.y-a[1])*dy)/(dx*dx+dy*dy||1)))

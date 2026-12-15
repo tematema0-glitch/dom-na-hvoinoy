@@ -1,3 +1,4 @@
+import { describePipeLink, pipeInsertionChoices, pipeLinkLabel } from './pipePick'
 import { aroundPivot, axisOrientation, compose, normalizeOrientation, rotated, sameOrientation, unitLocalPoint, unitOrientation, yaw, type Orientation } from './orientation'
 import type { DragPart } from './cadDimensions'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -84,6 +85,7 @@ export default function App(){
   const [draft,setDraft]=useState<Pipe>(),[plane,setPlane]=useState<Workplane>(defaultPlane),[diameterRaw,setDiameter]=useState(28)
   const routing=mode==='pipe'&&!!draft
   const toggleRouteDetails=()=>right?setRight(false):openRight()
+  const [pipeChoice,setPipeChoice]=useState<{links:PipeLink[];screen:[number,number]}>()
   const [teeDialog,setTeeDialog]=useState<{link?:PipeLink}>()
   const [partId,setPartId]=useState<string>(),[pipeSpot,setPipeSpot]=useState<PipeLink>(),[menu,setMenu]=useState<{link:PipeLink;x:number;y:number}>()
   const [block,setBlock]=useSetting('brs-block-collisions',false),[compact,setCompact]=useState(false),[groupPick,setGroupPick]=useState(false)
@@ -133,7 +135,7 @@ export default function App(){
     if(itemProject.current===p.id)return
     itemProject.current=p.id
     setHiddenUnits([]);setTeeDialog(undefined)
-    select(p.units[0]?[p.units[0].id]:[]);setDraft(undefined);setMeasure([]);editDimension(undefined);measureAnchors.current=[];setWarnings([]);setHighlight(false);setRoom(false);setMovePending(undefined);setPage(demoInFloor.current===p.id?'floor':'edit');setMode('select');setPartId(undefined);setMenu(undefined);setPipeSpot(undefined);draftHistory.current=[]
+    select(p.units[0]?[p.units[0].id]:[]);setDraft(undefined);setMeasure([]);editDimension(undefined);measureAnchors.current=[];setWarnings([]);setHighlight(false);setRoom(false);setMovePending(undefined);setPage(demoInFloor.current===p.id?'floor':'edit');setMode('select');setPartId(undefined);setMenu(undefined);setPipeChoice(undefined);setPipeSpot(undefined);draftHistory.current=[]
     demoInFloor.current=undefined
   },[p.id,p.units])
   useEffect(()=>{
@@ -470,6 +472,13 @@ export default function App(){
     s.commit(p=>p.pipes=next.pipes);setMenu(undefined);setMode('select');select([current.id]);setPartId(part.id);openRight()
     notice('Арматура встроена в трассу')
   }
+  function chooseInsertion(link:PipeLink,screen:[number,number],part?:string){
+    const picked=pipeInsertionChoices(p,[link])[0]
+    setPipeChoice(undefined)
+    if(!picked)return notice('Участок скрыт, заблокирован или больше не существует')
+    select([link.pipe]);setPipeSpot(link);setPartId(part)
+    setMenu({link,x:screen[0],y:screen[1]})
+  }
   function onPick(e:Pick){
     if(movePending)return
     if(mode==='rotate'&&pickPivot&&selectedUnit&&e.at){
@@ -486,9 +495,12 @@ export default function App(){
       return
     }
     if(e.context){
-      if(e.branch&&e.screen){
-        select([e.branch.pipe]);setPipeSpot(e.branch);setPartId(e.part)
-        setMenu({link:e.branch,x:e.screen[0],y:e.screen[1]})
+      if((e.links?.length||e.branch)&&e.screen){
+        setMenu(undefined)
+        const choices=pipeInsertionChoices(p,e.links??[e.branch!])
+        if(!choices.length)return notice('На этом месте нет доступного участка. Проверьте блокировку слоя.')
+        if(choices.length===1)chooseInsertion(choices[0].link,e.screen,e.branch?.pipe===choices[0].link.pipe?e.part:undefined)
+        else setPipeChoice({links:choices.map(choice=>choice.link),screen:e.screen})
       }else if(e.id){select([e.id]);openRight();setRoom(false)}else if(mode==='insert')notice('Нажмите на прямой участок трубы')
       return
     }
@@ -732,7 +744,7 @@ export default function App(){
             </details>
           </div>}
           {mode==='insert'&&!menu&&<div className="route-state"><Wrench size={15}/> Нажмите на прямой участок трубы</div>}
-          {menu&&<InlineMenu x={menu.x} y={menu.y} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} tee={()=>openTee(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
+          {menu&&<InlineMenu x={menu.x} y={menu.y} target={describePipeLink(p,menu.link)?.name} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} tee={()=>openTee(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
           {mode==='measure'&&<div className="mode-banner measure-controls"><Ruler size={16}/>
             <button className="subtle" title="Переключить ось или поверхность трубы" onClick={()=>{setSurfaceMeasure(v=>!v);setMeasure([])}}>{surfaceMeasure?'Поверхность':'Оси труб'}</button>
             {measure.length===2?<><strong>{fmt(measureAxis===undefined?distance(measure[0],measure[1]):Math.abs(measure[0][measureAxis]-measure[1][measureAxis]))} мм</strong>
@@ -790,6 +802,13 @@ export default function App(){
     {page==='scheme'&&<Schematic selected={selection} onSelect={id=>select([id])} onOpen={id=>{select([id]);setPage('edit')}} p={p} commit={s.commit} system={schemeSystem} setSystem={setSchemeSystem} exportSvg={()=>void run('scheme-svg')} exportPdf={()=>void run('scheme-pdf')}/>}
     {page==='drawings'&&<Drawings p={p} commit={s.commit} active={sheet} setActive={setSheet} scale={scale} setScale={setScale} paper={paper} setPaper={setPaper} onExport={run}/>}
     </div>
+    {pipeChoice&&<Modal title="Выберите трубу для врезки" close={()=>setPipeChoice(undefined)} footer={<button className="subtle" onClick={()=>setPipeChoice(undefined)}>Отмена</button>}>
+      <p className="hint">Здесь накладываются несколько участков. Сверьте слой и координаты.</p>
+      <div className="project-list">
+        {pipeInsertionChoices(p,pipeChoice.links).map(choice=><button type="button" className="subtle full pipe-choice" key={choice.link.pipe+'/'+choice.link.segment}
+          onClick={()=>chooseInsertion(choice.link,pipeChoice.screen)}><span><strong>{choice.name}</strong><br/><small>{pipeLinkLabel(choice)}</small></span></button>)}
+      </div>
+    </Modal>}
     {panel==='equipment'&&selectedUnit&&<EquipmentDialog initialTab={equipmentTab} p={p} u={selectedUnit} library={s.library} close={()=>setPanel(null)} save={s.saveItem} notice={notice} apply={(item,rows)=>{
       if(rows.some(r=>r.status!=='kept'&&p.layers.find(l=>l.id===p.pipes.find(q=>q.id===r.pipe)?.layer)?.locked))return notice('Сначала разблокируйте затронутые слои')
       const next=structuredClone(p);setEquipment(next,selectedUnit.id,item,rows)

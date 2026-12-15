@@ -5,6 +5,7 @@ import { verifiedFits } from './engineering'
 import { axisOrientation, compose } from './orientation'
 import { add, mul, workplane, type Workplane } from './routing'
 import { teeCatalog, makeTee } from './teePlacement'
+import { describePipeLink, pipeLinkLabel } from './pipePick'
 import { Modal, Num, Select } from './ui'
 
 export function TeeDialog({p,plane,link,close,onApply}:{
@@ -22,6 +23,7 @@ export function TeeDialog({p,plane,link,close,onApply}:{
   const [uv,setUV]=useState([500,700])
   const [angles,setAngles]=useState<Vec>([0,0,0])
   const [problem,setProblem]=useState('')
+  const choice=placement&&describePipeLink(p,placement)
   const spec=available.find(s=>s.id===id)
   const wp=workplane(p,plane)
   const center=position==='plane'?add(wp.origin,add(mul(wp.u,uv[0]),mul(wp.v,uv[1]))):at
@@ -38,7 +40,7 @@ export function TeeDialog({p,plane,link,close,onApply}:{
     {!available.length&&<p role="status">В каталоге нет тройника для этой трубы. Добавьте карточку изделия с монтажными длинами в настройках пресс-системы.</p>}
     {!!available.length&&<Select label="Изделие" options={available.map(s=>({value:s.id,label:[s.maker,s.sku??s.id,s.diameters.join(' × ')+' мм'].filter(Boolean).join(' · ')}))} value={id} onChange={setId}/>}
     {spec&&<p className="hint">От оси до торцов {spec.faces.map(fmt).join(' / ')} мм. {verifiedFits(spec)?'Посадки '+spec.insertions.map(fmt).join(' / ')+' мм.':'Монтажные данные предварительные. Длина реза требует проверки.'}</p>}
-    {link?<><Num label="От начала участка до оси тройника" value={offset} min={0} max={length} suffix="мм" step={0.1} precision={2} onChange={setOffset}/>
+    {link?<>{choice&&<p className="hint"><strong>{choice.name}</strong> · {pipeLinkLabel(choice)}</p>}<Num label="От начала участка до оси тройника" value={offset} min={0} max={length} suffix="мм" step={0.1} precision={2} onChange={setOffset}/>
       <p className="hint">Участок {link.segment+1} · {fmt(length)} мм. Центр врезки X/Y/Z {(hit?.at??at).map(fmt).join(' / ')} мм</p>
       <Num label="Угол ответвления" value={spin} suffix="°" onChange={setSpin}/>
       <div className="cad-tee-angles">{[0,90,180,270].map(angle=><button className="subtle" aria-pressed={angle===spin} key={angle} onClick={()=>setSpin(angle)}>{angle}°</button>)}</div>

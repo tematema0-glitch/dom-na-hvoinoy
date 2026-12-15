@@ -682,3 +682,7 @@ td .field{width:88px;margin:0}.extra-box{padding:12px}
 .sync-diagnostic-panel p{margin:0 0 8px}
 .sync-diagnostic-panel button{display:block;width:100%;min-height:38px;margin-top:5px}
 @media(max-width:700px){.sync-diagnostic-panel{position:fixed;top:75px;left:12px;width:calc(100vw - 24px)}}
+
+/* A long trace name or coordinate line must never widen the mobile picker. */
+.subtle.pipe-choice{min-width:0;min-height:44px;justify-content:flex-start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.inline-pop-head b{min-width:0;overflow-wrap:anywhere}

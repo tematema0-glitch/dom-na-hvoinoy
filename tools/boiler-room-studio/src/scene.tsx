@@ -1,3 +1,4 @@
+import { projectedPipeLink } from './pipePick'
 import { aroundPivot, unitOrientation, yaw, type Orientation } from './orientation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
@@ -23,7 +24,7 @@ import './cadScene.css'
 
 export type View = 'iso'|'3d'|'top'|'bottom'|'front'|'back'|'left'|'right'|'wall'
 export type Mode = 'select'|'move'|'rotate'|'pipe'|'measure'|'pan'|'insert'
-export type Pick = { id?:string; part?:string; at?:Vec; anchor?:Anchor; branch?:PipeLink; surface?:{kind:'floor'|'ceiling'}|{kind:'wall';wall:number}; multi?:boolean; context?:boolean; screen?:[number,number]; snap?:string }
+export type Pick = { links?:PipeLink[]; id?:string; part?:string; at?:Vec; anchor?:Anchor; branch?:PipeLink; surface?:{kind:'floor'|'ceiling'}|{kind:'wall';wall:number}; multi?:boolean; context?:boolean; screen?:[number,number]; snap?:string }
 export type SceneApi = { place:(item:Item|null)=>void; png:()=>Promise<Blob>; frame:()=>void; zoom:(factor:number)=>void; focus:(at:Vec,extent?:number)=>void }
 type Props=PlacementEvents & {
   onView?:(view:View)=>void; moveAxis?:number; rotation?:{pivot:Vec;space:'world'|'local';step:number}; onRotationAngle?:(axis:string,angle:number)=>void; cameraRevision?:number; onDimension?:(id:string)=>void; onDimensionShift?:(id:string,part:DragPart,delta:Vec)=>void; suspended?:boolean; p:Project; selected:string[]; selectedPart?:string; options:SceneOptions & {renderStyle?:RenderStyle}; mode:Mode; view:View; wall:number; draft?:Pipe; step:number; dark:boolean; fine:boolean;
@@ -284,7 +285,7 @@ export function Scene(props:Props){
       draw()
     })
     const pointer=new T.Vector2(),ray=new T.Raycaster()
-    function pick(x:number,y:number,isTouch:boolean,route=false,alt=false):Pick{
+    function pick(x:number,y:number,isTouch:boolean,route=false,alt=false,inserting=false):Pick{
       const {mode,step,p,plane=defaultPlane,snaps}=ref.current
       const r=el.getBoundingClientRect()
       const localX=x-r.left,localY=y-r.top
@@ -343,6 +344,29 @@ export function Scene(props:Props){
       let branch:PipeLink|undefined
       const pipe=p.pipes.find(l=>l.id===hit?.userData.id)
       if(pipe&&closest)branch=nearestLink(pipePoints(p,pipe),world(closest.point),pipe.id,3)
+      if(inserting&&(!hit||pipe)&&ref.current.options.only!=='equipment'){
+        const links:PipeLink[]=branch?[branch]:[]
+        const location:Point=[localX,localY]
+        const end=(at:Vec)=>{
+          const [x,y,z]=project(at)
+          const weight=camera instanceof T.PerspectiveCamera?-vec(at).applyMatrix4(camera.matrixWorldInverse).z:1
+          return {xy:[x,y] as Point,weight,z}
+        }
+        for(const plan of partNames.current.routes.values()){
+          const layer=p.layers.find(l=>l.id===plan.pipe.layer)
+          if(layer?.visible===false)continue
+          for(const span of plan.spans){
+            const a=end(span.a),b=end(span.b)
+            if(Math.abs(a.z)>1||Math.abs(b.z)>1)continue
+            const length=distance(plan.points[span.segment],plan.points[span.segment+1])
+            if(length<6)continue
+            const link=projectedPipeLink(location,a,b,{pipe:plan.pipe.id,segment:span.segment,fraction:span.from/length},
+              span.to/length,isTouch?10:8)
+            if(link)links.push(link)
+          }
+        }
+        if(links.length)return {links,branch,part,screen:[localX,localY]}
+      }
       if(!branch&&route){
         let best=isTouch?10:5
         for(const plan of partNames.current.routes.values()){
@@ -511,7 +535,7 @@ export function Scene(props:Props){
         return
       }
       if(mode==='pan'||moved||!press||Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)return
-      const q=pick(e.clientX,e.clientY,e.pointerType==='touch')
+      const q=pick(e.clientX,e.clientY,e.pointerType==='touch',false,false,mode==='insert')
       onPick({...q,multi:e.shiftKey,context:mode==='insert'})
     }
     const cancel=(e:PointerEvent)=>{touches.delete(e.pointerId);if(stroke?.id===e.pointerId)stroke=undefined;resetGhost();draftGuide.visible=true}
@@ -519,8 +543,8 @@ export function Scene(props:Props){
     const menu=(e:MouseEvent)=>{
       e.preventDefault()
       if(ref.current.mode==='pipe')return
-      const q=pick(e.clientX,e.clientY,false)
-      if(q.branch||q.part||q.id)ref.current.onPick({...q,context:true})
+      const q=pick(e.clientX,e.clientY,false,false,false,true)
+      if(q.links?.length||q.branch||q.part||q.id)ref.current.onPick({...q,context:true})
     }
     const canvas=renderer.domElement
     const controller=installPlacement({

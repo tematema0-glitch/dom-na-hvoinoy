@@ -1,3 +1,4 @@
+import { pipeInsertionChoices, projectedPipeLink } from "../src/pipePick"
 import { applyConstraints, axisLockConflict } from "../src/cadConstraints"
 import { insertTee } from "../src/teePlacement"
 import assert from 'node:assert/strict'
@@ -340,4 +341,30 @@ test('Врезка тройника читает обратный порядок
     assert.equal(dim.b.pipe?.pipe,result.project.pipes[i].id)
     assert.ok(distance(resolveDimensionPoint(result.project,dim.b)!,resolveDimensionPoint(p,p.dimensions[i].b)!)<1e-6)
   }
+})
+
+test('Выбор места врезки не зависит от порядка трасс, скрытые и заблокированные слои исключены',()=>{
+  const p=newProject()
+  const front={...makeSmartPipe('supply'),id:'front',points:[[600,850,1300],[3200,850,1300]] as Vec[]}
+  const rear={...makeSmartPipe('return'),id:'rear',points:[[600,850,1000],[3200,850,1000]] as Vec[]}
+  const picks=[{pipe:'front',segment:0,fraction:.5},{pipe:'rear',segment:0,fraction:.5},{pipe:'rear',segment:0,fraction:.7}]
+  p.pipes=[front,rear]
+  const choices=pipeInsertionChoices(p,picks)
+  assert.deepEqual(choices.map(row=>row.at[2]).sort(),[1000,1300])
+  p.pipes.reverse()
+  assert.deepEqual(pipeInsertionChoices(p,picks).map(row=>row.link),choices.map(row=>row.link))
+  const supply=p.layers.find(l=>l.id==='supply')!
+  supply.locked=true
+  assert.deepEqual(pipeInsertionChoices(p,picks).map(row=>row.link.pipe),['rear'])
+  supply.locked=false;supply.visible=false
+  assert.deepEqual(pipeInsertionChoices(p,picks).map(row=>row.link.pipe),['rear'])
+})
+test('Проекция врезки учитывает отступы от торцов и перспективную глубину',()=>{
+  const link={pipe:'p',segment:0,fraction:.2}
+  const iso=projectedPipeLink([50,6],{xy:[0,0]},{xy:[100,0]},link,.8,8)
+  const perspective=projectedPipeLink([50,6],{xy:[0,0],weight:1},{xy:[100,0],weight:3},link,.8,8)
+  assert.equal(iso?.fraction,.5)
+  assert.ok(Math.abs(perspective!.fraction-.35)<1e-9)
+  assert.equal(projectedPipeLink([50,9],{xy:[0,0]},{xy:[100,0]},link,.8,8),undefined)
+  assert.equal(projectedPipeLink([0,0],{xy:[0,0]},{xy:[0,0]},link,.8,8),undefined)
 })
