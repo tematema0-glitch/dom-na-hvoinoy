@@ -22,8 +22,8 @@ const modes=[
   {value:'manual',label:'Вручную'},{value:'auto',label:'Авто'},{value:'via',label:'Через точки'},{value:'parallel',label:'Параллельно'}
 ] as const
 
-export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiameter,undo,finish,cancel,details,more,press,rewrite,append}:{
-  throughStart?:boolean;rewrite:(pipe:Pipe)=>void;append?:(pipe:Pipe)=>void;
+export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiameter,undo,finish,cancel,details,more,press,rewrite,append,toggleSketch}:{
+  toggleSketch?:()=>void;throughStart?:boolean;rewrite:(pipe:Pipe)=>void;append?:(pipe:Pipe)=>void;
   p:Project;draft:Pipe;plane:Workplane;setPlane:(w:Workplane)=>void;diameter:number;setDiameter:(n:number)=>void;undo:()=>void;finish:()=>void;cancel:()=>void;details:()=>void;more:boolean;press:()=>void
 }){
   const options=diametersFor(p)
@@ -42,14 +42,15 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
   }
   return <div className="pipe-ribbon" aria-label="Инструменты рисования трубы">
     <div className="ribbon-routing">
-      <select aria-label="Режим прокладки" value={plane.mode??'manual'} onChange={e=>setPlane({...plane,mode:e.target.value as Workplane['mode']})}>
+      {!draft.sketch?<select aria-label="Режим прокладки" value={plane.mode??'manual'} onChange={e=>setPlane({...plane,mode:e.target.value as Workplane['mode']})}>
         {modes.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
-      {choices&&choice?<select aria-label="Вариант трассы" value={choices.indexOf(choice)}
+      </select>:<span>Без подбора фитингов</span>}
+      {!draft.sketch&&choices&&choice?<select aria-label="Вариант трассы" value={choices.indexOf(choice)}
         onChange={e=>rewrite(choices[+e.target.value].pipe)}>
         {choices.map((c,i)=><option key={i} value={i}>{c.label} · {fmt(c.length)} мм · {c.fittings} фит.</option>)}
-      </select>:<span>{plane.mode==='via'?'Укажите точки пути':plane.mode==='parallel'?
-        (plane.count??2)+' трубы · '+fmt(plane.gap??100)+' мм':plane.mode==='auto'?'Выберите два патрубка':'Укажите поворот'}</span>}
+      </select>:!toggleSketch&&!draft.sketch?<span>{plane.mode==='via'?'Укажите точки пути':plane.mode==='parallel'?
+        (plane.count??2)+' трубы · '+fmt(plane.gap??100)+' мм':plane.mode==='auto'?'Выберите два патрубка':'Укажите поворот'}</span>:null}
+      {toggleSketch?<button className="subtle ribbon-sketch-toggle" type="button" aria-pressed={!!draft.sketch} onClick={toggleSketch}>Эскизная прокладка</button>:draft.sketch&&<strong>Эскизная прокладка</strong>}
       {throughStart&&<span title="Глубину можно изменить в параметрах трассы">По торцу</span>}
       {canExtend&&<button className="subtle" type="button" onClick={()=>setPrecise(!precise)} aria-pressed={precise}>Длина</button>}
     </div>
@@ -61,13 +62,13 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
       <Select label="Направление" value={axis} options={offsetDirections} onChange={setAxis}/>
       <button className="subtle" onClick={extend}>Добавить</button>
     </div>}
-    <div className="ribbon-main">
+    {!draft.sketch&&<div className="ribbon-main">
       <div className="ribbon-heading"><Waypoints size={17}/><b>Труба</b></div>
       <div className="diameter-pills" aria-label="Наружный диаметр">
         {options.map(d=><button type="button" key={d} aria-label={'Диаметр '+d+' мм'} aria-pressed={diameter===d} className={diameter===d?'chosen':''} onClick={()=>setDiameter(d)}>{d}</button>)}
       </div>
       <button className={'ribbon-more '+(more?'chosen':'')} title="Параметры трассы" aria-label="Параметры трассы" aria-expanded={more} onClick={details}><Settings2 size={17}/></button>
-    </div>
+    </div>}
     <div className="ribbon-sub">
       <div className="quick-select"><select aria-label="Рабочая плоскость" value={plane.kind} onChange={e=>setPlane({...plane,kind:e.target.value as PlaneKind})}>{ws.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select><ChevronDown size={12}/></div>
       {plane.kind==='wall'&&<div className="quick-select"><select aria-label="Монтажная стена" value={plane.wall} onChange={e=>setPlane({...plane,wall:+e.target.value})}>
@@ -75,13 +76,13 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
       </select><ChevronDown size={12}/></div>}
       {plane.kind!=='floor'&&<div className="ribbon-offset"><Num label={offsetLabel(plane.kind)} value={plane[planeOffset(plane.kind)]} step={.001}
         suffix="мм" onChange={n=>setPlane({...plane,[planeOffset(plane.kind)]:n})}/>
-        {plane.kind==='wall'&&<small>До наружной стенки трубы {fmt(plane.depth-diameter/2)} мм</small>}
+        {!draft.sketch&&plane.kind==='wall'&&<small>До наружной стенки трубы {fmt(plane.depth-diameter/2)} мм</small>}
       </div>}
       <div className="ribbon-spacer"/>
-      <IconButton label="Настроить диаметры и пресс-системы" onClick={press}><Wrench size={15}/></IconButton>
+      {!draft.sketch&&<IconButton label="Настроить диаметры и пресс-системы" onClick={press}><Wrench size={15}/></IconButton>}
       <IconButton label="Убрать последний поворот" disabled={!draft.points.length} onClick={undo}><Undo2 size={16}/></IconButton>
       <IconButton label="Закрыть рисование" onClick={cancel}><X size={16}/></IconButton>
-      <button className="primary ribbon-finish" disabled={draft.points.length<2} onClick={finish}><Check size={16}/><span>Завершить трубу</span></button>
+      <button className="primary ribbon-finish" disabled={draft.points.length<2} onClick={finish}><Check size={16}/><span>{draft.sketch?'Сохранить линию':'Завершить трубу'}</span></button>
     </div>
   </div>
 }
@@ -97,6 +98,12 @@ export function DraftFields({p,draft,plane,setPlane,d,setD,commit,rewrite,routeP
   const projected=useMemo(()=>planNetwork({...p,pipes:[...p.pipes.filter(l=>l.id!==draft.id),draft]}),[p,draft])
   const plan=projected.routes.get(draft.id)
   const issue=projected.issues.find(w=>w.id===draft.id&&w.kind!=='open')
+  if(draft.sketch)return <Section name="Эскизная прокладка">
+    <p className="hint">Точки в миллиметрах; без фитингов, закупки и раскроя.</p>
+    <Select label="Слой" value={draft.layer} options={p.layers.filter(l=>!l.locked).map(l=>({value:l.id,label:l.name}))} onChange={layer=>commit(l=>l.layer=layer)}/>
+    <div className="triple">{point.map((v,i)=><Num key={i} label={['X','Y','Z'][i]} value={v} onChange={n=>setPoint(q=>q.map((w,j)=>i===j?n:w) as Vec)}/>)}</div>
+    <button className="subtle full" onClick={()=>routePoint(point)}><Plus size={16}/> Поставить точку</button>
+  </Section>
   return <>
     <Section name="Трасса">
       <Select label="Режим прокладки" value={plane.mode??'manual'} options={[...modes]} onChange={mode=>setPlane({...plane,mode:mode as Workplane['mode']})}/>
@@ -216,6 +223,17 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
       pipeRelinks(p,pipe,next,old=>old.segment>i?{...old,segment:old.segment-1}:old.segment<i-1?old:undefined)
     })
   }
+  if(pipe.sketch)return <fieldset disabled={locked}>
+    <Section name="Эскизная линия">
+      <div className="route-summary"><strong>{fmt(plan.geometricLength)} мм</strong><span>По оси трассы</span></div>
+      <p className="hint">Фитинги и монтажные длины не рассчитаны. Линия не входит в закупку и раскрой.</p>
+      <Txt label="Обозначение" value={pipe.label??''} placeholder="Эскизная линия" onChange={v=>patch(q=>q.label=v)}/>
+      <Select label="Слой" value={pipe.layer} options={p.layers.filter(l=>!l.locked||l.id===pipe.layer).map(l=>({value:l.id,label:l.name}))} onChange={v=>patch(q=>q.layer=v)}/>
+      {!pipe.end&&!pipe.branchEnd&&<button className="subtle full spaced" onClick={onContinue}>Продолжить от конца</button>}
+      <button className="subtle full spaced" onClick={onCopy}>Копировать линию</button>
+      <button className="subtle full spaced" onClick={remove}>Удалить линию</button>
+    </Section>
+  </fieldset>
   return <fieldset disabled={locked}>
     {editing!==undefined&&<PipeEditor p={p} pipe={pipe} commit={commit} focus={editing} onClose={()=>setEditing(undefined)}/>}
     <Section name={part?'Фитинг / арматура':'Трубопровод'}>

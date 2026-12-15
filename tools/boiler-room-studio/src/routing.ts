@@ -93,14 +93,14 @@ export function manualRoutePoint(p:Project,pipe:Pipe,target:RouteTarget,d:number
   return {...pipe,manual:true,points,nodeIds,diameters:[...pipe.points.slice(1).map((_,i)=>segmentDiameter(pipe,i)),d],end:target.anchor,branchEnd:target.branch}
 }
 
-export function freePipeEnds(p:Project,exclude?:string){
+export function freePipeEnds(p:Project,exclude?:string,sketch=false){
   return p.pipes.flatMap(pipe=>{
     const layer=p.layers.find(l=>l.id===pipe.layer),points=pipePoints(p,pipe)
-    if(pipe.id===exclude||points.length<2||layer?.visible===false||layer?.locked)return []
+    if(!sketch&&pipe.sketch||pipe.id===exclude||points.length<2||layer?.visible===false||layer?.locked)return []
     return ([false,true] as const).flatMap(end=>{
       if((end?pipe.end||pipe.branchEnd:pipe.start||pipe.branchStart)||pipe.ends?.[end?1:0]==='cap')return []
       const branch:PipeLink={pipe:pipe.id,segment:end?points.length-2:0,fraction:end?1:0}
-      if(p.pipes.some(other=>[other.branchStart,other.branchEnd].some(b=>b?.pipe===branch.pipe&&b.segment===branch.segment&&b.fraction===branch.fraction)))return []
+      if(p.pipes.some(other=>(sketch||!other.sketch)&&[other.branchStart,other.branchEnd].some(b=>b?.pipe===branch.pipe&&b.segment===branch.segment&&b.fraction===branch.fraction)))return []
       return [{branch,at:points[end?points.length-1:0]}]
     })
   })

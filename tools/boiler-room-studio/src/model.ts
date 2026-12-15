@@ -54,7 +54,7 @@ export type FittingEdit = {spec?:string; skip?:boolean; kind?:FittingKind}
 export type Pipe = {
   id: string; name: string; layer: string; points: Vec[]; start?: Anchor; end?: Anchor; branchStart?: PipeLink; branchEnd?: PipeLink; diameter: number; dn: number;
   material: string; maker: string; series: string; color: string; insulation: number; price: number; joint: string; fittings: string; connectors?: boolean;
-  smart?:boolean; manual?:true; system?:string; diameters?:number[]; nodeIds?:string[]; inline?:InlinePart[]; ends?:['none'|'cap'|'union','none'|'cap'|'union'];
+  smart?:boolean; sketch?:true; manual?:true; system?:string; diameters?:number[]; nodeIds?:string[]; inline?:InlinePart[]; ends?:['none'|'cap'|'union','none'|'cap'|'union'];
   parallel?:{parent:string;start:number;end:number;distance:number;direction:Vec;whole?:boolean;nodes?:string[]};
   wallThickness?:number; wallSource?:string;
   fittingsAt?:Record<string,FittingEdit>; flow?:'forward'|'reverse'; label?:string;
@@ -294,6 +294,11 @@ export const stainlessDiameters=[15,18,22,28,35,42,54,76.1,88.9,108]
 export const universalPress='Универсальная нержавеющая система'
 export function makeSmartPipe(layer='supply',diameter=28,system=universalPress):Pipe {
   return {...makePipe(layer),diameter,dn:0,smart:true,system,diameters:[],nodeIds:[],color:'#bac4ca',price:0}
+}
+export const sketchPipeLabel='Эскизная прокладка'
+export const sketchPipeColor='#8651bc'
+export function makeSketchPipe(layer='supply'):Pipe{
+  return {...makeSmartPipe(layer,20),name:sketchPipeLabel,sketch:true,smart:false,system:undefined,price:0,connectors:false,fittings:'none'}
 }
 export const matchingNodeIds=(pipe:Pipe)=>pipe.points.map((_,i)=>pipe.nodeIds?.[i]??'legacy-'+i)
 export const fittingNodeKey=(pipe:Pipe,i:number)=>'node:'+(pipe.nodeIds?.[i]??i)

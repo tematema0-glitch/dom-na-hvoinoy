@@ -81,3 +81,6 @@
   .studio2 .pipe-ribbon .ribbon-sub{overflow-x:visible}
   .studio2 .pipe-ribbon .ribbon-finish{flex:1 1 auto}
 }
+
+.studio2 .ribbon-sketch-toggle {font-size:.76rem;line-height:1.15;min-width:0}
+.studio2 .ribbon-sketch-toggle[aria-pressed=true] {border-color:#8651bc;color:var(--text);box-shadow:inset 0 0 0 1px #8651bc}

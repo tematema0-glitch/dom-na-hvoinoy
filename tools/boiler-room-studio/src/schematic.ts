@@ -1,4 +1,4 @@
-import { fmt, type Point, type Project } from './model'
+import { fmt, sketchPipeColor, type Point, type Project } from './model'
 import { type Collector, circuitRoomTitle } from './house'
 import { isConnected, loopRows, meters } from './floorSchedule'
 import { draftMark, floorApproved } from './floorApproval'
@@ -140,13 +140,14 @@ export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,sel
     }
     const start=stub(A,a),end=stub(B,b)
     const y=chooseChannel(start,end,A,B)
-    const C=safeColor(p.layers.find(z=>z.id===l.layer)?.color)
+    const sketch=l.routes.some(r=>graph.network.routes.get(r)?.pipe.sketch)
+    const C=sketch?sketchPipeColor:safeColor(p.layers.find(z=>z.id===l.layer)?.color)
     const points:Point[]=[a,start,[start[0],y],[end[0],y],end,b]
     const highlighted=l.routes.some(r=>selection.includes(r))||selection.includes(A.node.id)||selection.includes(B.node.id)
     if(l.routes.length)raw.push(`<g data-route="${xml(l.routes[0])}"><title>${xml(A.node.name)} → ${xml(B.node.name)}</title>`)
     if(selection.length||fixed)raw.push(`<polyline points="${points.map(v=>v.join(',')).join(' ')}" fill="none" stroke="#3268ee" stroke-opacity="${highlighted?.18:0}" stroke-width="4" pointer-events="stroke"/>`)
-    raw.push(`<polyline points="${points.map(v=>v.join(',')).join(' ')}" fill="none" stroke="white" stroke-width="1.55"/><polyline points="${points.map(v=>v.join(',')).join(' ')}" fill="none" stroke="${C}" stroke-width="${highlighted?1.15:.66}"/>`)
-    if(l.diameter&&Math.abs(start[0]-end[0])>13){
+    raw.push(`<polyline points="${points.map(v=>v.join(',')).join(' ')}" fill="none" stroke="white" stroke-width="1.55"/><polyline points="${points.map(v=>v.join(',')).join(' ')}" fill="none" stroke="${C}" stroke-width="${highlighted?1.15:.66}" ${sketch?'stroke-dasharray="2 .85"':''}/>`)
+    if(!sketch&&l.diameter&&Math.abs(start[0]-end[0])>13){
       const mid=(start[0]+end[0])/2
       for(const x of [mid,mid+11,mid-11,mid+21,mid-21]){
         if(x<Math.min(start[0],end[0])+4||x>Math.max(start[0],end[0])-4||labelSlots.some(q=>Math.abs(q[0]-x)<10&&Math.abs(q[1]-y)<3))continue

@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {newProject, makeSmartPipe, makeUnit, anchorFor, port, type Vec} from '../src/model'
+import {newProject, makeSmartPipe, makeSketchPipe, makeUnit, anchorFor, port, type Vec} from '../src/model'
 import {draftPortMatch, flowFromStartPort, portMatch, portRouteLayer, threadNominal} from '../src/connections'
 import {planNetwork, verifiedFits} from '../src/engineering'
 import {inoxFittingCount, inoxMatch, inoxPipe, inoxPipeRows, inoxSystem} from '../src/valtecInox'
-import {buildTopology,unitPortId} from '../src/topology'
+import {buildTopology,isPortTaken,unitPortId} from '../src/topology'
 import {cutCSV, cutRows, cutStock, rows, type CutRow} from '../src/takeoff'
 import { confirmPortSurvey, editablePortEvidence, isInstanceSurvey } from '../src/portEvidence'
 import { insertAssembly } from '../src/assemblies'
 import {check} from '../src/validation'
+import {manualRoutePoint} from '../src/routing'
+import {schemeSvg} from '../src/schematic'
+import {sheets,svg} from '../src/documents'
 import {commitConfig,defaultConfig} from '../src/equipment'
 
 const line=(points:Vec[],d=28)=>({...makeSmartPipe('supply',d,inoxSystem),points})
@@ -252,4 +255,55 @@ test('Замер XYZ, направления и монтажная посадк�
   assert.equal(copy.units[0].item.ports[0].evidence?.position?.grade,'D')
   assert.equal(copy.units[0].item.ports[0].evidence?.direction?.grade,'D')
   assert.ok(isInstanceSurvey(u.item.ports[0].evidence?.position))
+})
+
+test('Эскиз связывает разные патрубки в масштабе без подбора резьбы и закупки',()=>{
+  const p=newProject()
+  const a=makeUnit('pump',[700,900,450]),b=makeUnit('pump',[2250,1170,500])
+  a.item.ports=[{...a.item.ports[0],diameter:15,type:'Фланец',service:'return'}]
+  b.item.ports=[{...b.item.ports[0],diameter:54,type:'Резьба внутренняя',thread:'G 1/2',service:'hot'}]
+  p.units=[a,b]
+  const start=anchorFor(a,0),end=anchorFor(b,0)
+  assert.equal(portMatch(makeSmartPipe(),a.item.ports[0],28).status,'blocked')
+  assert.equal(portMatch(makeSketchPipe(),a.item.ports[0],20).status,'direct')
+  assert.equal(portMatch(makeSketchPipe(),{...b.item.ports[0],function:'service'},20).status,'blocked')
+  let draft=manualRoutePoint(p,makeSketchPipe(),{at:[0,0,0],anchor:start},20)
+  draft=manualRoutePoint(p,draft,{at:[1375,1105,745]},20)
+  draft=manualRoutePoint(p,draft,{at:[0,0,0],anchor:end},20)
+  const base=rows(p)
+  p.pipes=[draft]
+  const network=planNetwork(p),plan=network.routes.get(draft.id)!
+  assert.deepEqual(network.issues,[])
+  assert.deepEqual(network.fittings,[])
+  assert.deepEqual(plan.points,draft.points)
+  assert.equal(plan.stockLength,0)
+  assert.ok(plan.geometricLength>1500)
+  assert.ok(plan.spans.every(s=>s.cutLength===undefined))
+  assert.deepEqual(rows(p),base)
+  assert.deepEqual(cutRows(p),[])
+  assert.equal(isPortTaken(p,start),false)
+  const graph=buildTopology(p)
+  assert.equal(graph.ports.get(unitPortId(a.id,a.item.ports[0].id!))?.status,'free')
+  assert.equal(graph.edges.filter(e=>e.route===draft.id&&e.kind==='contact').length,2)
+  assert.match(schemeSvg(p).markup,/stroke-dasharray="2 .85"/)
+  assert.match(svg(p,sheets(p)[0],20,'A3'),/Эскизные линии · не для монтажа/)
+  assert.match(svg(p,sheets(p)[0],20,'A3'),/stroke="#8651bc"[^>]+stroke-dasharray="2 .85"/)
+  // Port anchors stay tied to equipment movement, including after JSON round trip.
+  const restored=JSON.parse(JSON.stringify(p)) as typeof p
+  restored.units[0].at[0]+=100
+  assert.equal(planNetwork(restored).routes.get(draft.id)!.points[0][0],plan.points[0][0]+100)
+})
+
+test('Эскизное ответвление не режет монтажную трубу и не влияет на её раскрой',()=>{
+  const p=newProject(),main=line([[400,850,900],[2600,850,900]],28)
+  p.pipes=[main]
+  const before=planNetwork(p),takeoff=cutRows(p)
+  let sketch=manualRoutePoint(p,makeSketchPipe('cold'),{at:[0,0,0],branch:{pipe:main.id,segment:0,fraction:.4}},20)
+  sketch=manualRoutePoint(p,sketch,{at:[1780,1200,900]},20)
+  p.pipes.push(sketch)
+  const after=planNetwork(p)
+  assert.deepEqual(after.fittings,before.fittings)
+  assert.deepEqual(after.routes.get(main.id),before.routes.get(main.id))
+  assert.deepEqual(cutRows(p),takeoff)
+  assert.equal(check(p,after,false).some(w=>w.id===sketch.id),false)
 })

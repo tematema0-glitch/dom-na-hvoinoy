@@ -18,7 +18,7 @@ import { dimensionGeometry,proposeDimensionMove } from './dimensionGeometry'
 import { ProjectTree,GuideDialog } from './cadPanels'
 import { withCamera,backupArchive, useStore } from './storage'
 import { hostedStudio, useServerSync } from './serverSync'
-import { type Anchor, type DimensionRef, type ModelDimension, type Item, type Pipe, type PipeLink, type Project, type Vec, anchored, diametersFor, dimensionPoint, dimensionReference, distance, fmt, inRoom, linkedPoint, makeSmartPipe, matchingNodeIds, outline, pipePoints, pName, pressSystem, schemeVersion, segmentDiameter, uid, unitBounds } from './model'
+import { type Anchor, type DimensionRef, type ModelDimension, type Item, type Pipe, type PipeLink, type Project, type Vec, anchored, diametersFor, dimensionPoint, dimensionReference, distance, fmt, inRoom, linkedPoint, makeSketchPipe, makeSmartPipe, matchingNodeIds, outline, pipePoints, pName, pressSystem, schemeVersion, segmentDiameter, uid, unitBounds } from './model'
 import { csv, download, drawingPDF, offerPDF, raster, schemePDF, sheetSize, sheets, svg, type Paper } from './documents'
 import { schemeSvg } from './schematic'
 import { Schematic } from './schematicUI'
@@ -167,9 +167,16 @@ export default function App(){
   useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light'},[dark])
   const option=<K extends keyof typeof options>(key:K,value:typeof options[K])=>setOptions(o=>({...o,[key]:value}))
   const activeSnaps=useMemo(()=>freeMovement?Object.fromEntries(Object.keys(snaps).map(k=>[k,false])) as CadSnaps:snaps,[freeMovement,snaps])
-  const activePlane=useMemo(()=>({...plane,ports:activeSnaps.ports&&plane.ports!==false,ends:activeSnaps.ends&&plane.ends!==false}),[plane,activeSnaps])
+  const activePlane=useMemo(()=>({...plane,mode:draft?.sketch?'manual' as const:plane.mode,ports:activeSnaps.ports&&plane.ports!==false,ends:activeSnaps.ends&&plane.ends!==false}),[plane,activeSnaps,draft?.sketch])
   const activeStep=activeSnaps.grid?step:0
-  const freshPipe=()=>makeSmartPipe(p.layers.find(l=>!l.locked)?.id??'supply',diameter,inoxSystem)
+  const freshPipe=(sketch=false)=>sketch?makeSketchPipe(p.layers.find(l=>!l.locked)?.id??'supply'):
+    makeSmartPipe(p.layers.find(l=>!l.locked)?.id??'supply',diameter,inoxSystem)
+  function toggleSketch(){
+    if(!draft||p.pipes.some(l=>l.id===draft.id))return
+    if(draft.points.length>0&&!confirm('Начать новую трассу? Точки текущего черновика не сохранятся.'))return
+    setLocalPlane(undefined);explicitPlane.current=false;draftHistory.current=[]
+    setDraft(freshPipe(!draft.sketch))
+  }
   const cancelPipe=()=>{setLocalPlane(undefined);explicitPlane.current=false;setDraft(undefined);draftHistory.current=[];setMode('select');setMenu(undefined)}
   const focus=(next:Mode)=>{
     if(mode!==next&&mode==='pipe'&&(draft?.points.length??0)>=2&&!confirm('Выйти из рисования без сохранения трассы?'))return false
@@ -194,6 +201,7 @@ export default function App(){
   function onPlace(unit:Unit,branch?:PipeLink,link?:{target:Anchor;port:number;diameter?:number}){
     if(movePending)return
     if(branch){
+      if(p.pipes.find(l=>l.id===branch.pipe)?.sketch)return notice('Арматуру не добавляют к эскизной линии.')
       const {part,reason}=inlineFromItem(p,branch,unit.item)
       if(!part)return notice(reason)
       if(!confirm('Встроить '+part.item.name+' в трубу? Длина по оси '+fmt(part.length)+' мм. Проверьте подключения и монтажные размеры.'))return
@@ -367,36 +375,37 @@ export default function App(){
   function acceptRoute(next:Pipe,complete:boolean){
     const terminal=next.branchEnd??next.branchStart
     const target=linkedPoint(p,terminal)
-    if(target&&next.points.length===1&&terminal&&[0,1].includes(terminal.fraction)){
+    if(!next.sketch&&target?.parent.sketch)return notice('Для связи с эскизной линией включите эскизную прокладку.')
+    if(!next.sketch&&target&&next.points.length===1&&terminal&&[0,1].includes(terminal.fraction)){
       const size=segmentDiameter(target.parent,terminal.segment)
       next={...next,layer:target.parent.layer,diameter:size,system:pressSystem(target.parent),joint:target.parent.joint,material:target.parent.material}
       setDiameter(size)
     }
-    if(target&&pipeSystem(target.parent)!==pipeSystem(next))return notice('Системы труб не совпадают. Выберите совместимый трубопровод.')
-    if(target&&terminal&&[0,1].includes(terminal.fraction)&&!freePipeEnds(p,next.id).some(e=>e.branch.pipe===terminal.pipe&&e.branch.segment===terminal.segment&&e.branch.fraction===terminal.fraction))
+    if(!next.sketch&&target&&pipeSystem(target.parent)!==pipeSystem(next))return notice('Системы труб не совпадают. Выберите совместимый трубопровод.')
+    if(!next.sketch&&target&&terminal&&[0,1].includes(terminal.fraction)&&!freePipeEnds(p,next.id).some(e=>e.branch.pipe===terminal.pipe&&e.branch.segment===terminal.segment&&e.branch.fraction===terminal.fraction))
       return notice('Торец занят или закрыт.')
 
     if(!draft?.points.length&&next.start){
       const source=anchored(p,next.start)
       if(source){
-        const layer=portRouteLayer(p,source.u.id,source.pin,next.layer)
+        const layer=next.sketch?(portRouteLayer(p,source.u.id,source.pin,next.layer)??next.layer):portRouteLayer(p,source.u.id,source.pin,next.layer)
         if(!layer)return notice('Разблокируйте или добавьте слой назначения патрубка.')
         next={...next,layer,flow:next.flow??flowFromStartPort(source.pin)}
       }
     }
     for(const [a,i] of [[next.start,0],[next.end,next.points.length-2]] as const){
       if(!a)continue
-      if(isPortTaken(p,a,next.id))return notice('Патрубок уже занят. Используйте ответвление на трубе.')
+      if(!next.sketch&&isPortTaken(p,a,next.id))return notice('Патрубок уже занят. Используйте ответвление на трубе.')
       const pin=anchored(p,a)
       const match=pin&&portMatch(next,pin.pin,segmentDiameter(next,Math.max(0,i)))
       if(match?.status==='blocked'||match?.status==='unknown')return notice(match.reason)
     }
-    if(draft&&plane.mode&&plane.mode!=='manual'&&(complete||plane.mode==='via'&&next.points.length>1)){
+    if(!next.sketch&&draft&&plane.mode&&plane.mode!=='manual'&&(complete||plane.mode==='via'&&next.points.length>1)){
       const result=proposeRoute(p,draft,next,plane,diameter)
       if(!result.pipe)return notice(result.reason)
       next=result.pipe
     }
-    if(!draft?.points.length&&(!plane.mode||plane.mode==='manual')&&!explicitPlane.current){
+    if(!draft?.points.length&&(next.sketch||!plane.mode||plane.mode==='manual')&&!explicitPlane.current){
       const source=anchored(p,next.start)
       if(source)alignRoutePlane(p,source.at,portVector(source.u,source.pin))
       else{
@@ -415,7 +424,7 @@ export default function App(){
   }
   function routePoint(at:Vec,anchor?:Anchor){
     if(!draft)return
-    const next=!plane.mode||plane.mode==='manual'?manualRoutePoint(p,draft,{at,anchor},diameter):routeTo(p,draft,{at,anchor},workplane(p,plane),plane.snap,diameter)
+    const next=draft.sketch||!plane.mode||plane.mode==='manual'?manualRoutePoint(p,draft,{at,anchor},draft.sketch?draft.diameter:diameter):routeTo(p,draft,{at,anchor},workplane(p,plane),plane.snap,diameter)
     acceptRoute(next,!!anchor&&draft.points.length>0)
   }
   function finishPipe(){
@@ -423,6 +432,13 @@ export default function App(){
     if(p.layers.find(l=>l.id===draft.layer)?.locked)return notice('Выберите разблокированный слой')
     const previous=p.pipes.find(l=>l.id===draft.id)
     if(previous&&previous.points.length===draft.points.length&&!draftHistory.current.length)return notice('Укажите точку продолжения трубы.')
+    if(draft.sketch){
+      if(pipePoints(p,draft).some(q=>!q.every(Number.isFinite)))return notice('Проверьте координаты точек эскиза.')
+      s.commit(project=>{if(previous)project.pipes=project.pipes.map(l=>l.id===draft.id?draft:l);else project.pipes.push(draft)})
+      select([draft.id]);setPartId(undefined);setLocalPlane(undefined);explicitPlane.current=false;draftHistory.current=[];setHighlight(false)
+      setDraft({...freshPipe(true),layer:draft.layer})
+      notice('Эскизная линия сохранена. Можно начать следующую.');return
+    }
     const existing=!!previous
     const next={...p,pipes:existing?p.pipes.map(l=>l.id===draft.id?draft:l):[...p.pipes,draft]}
     for(const [a,i] of [[draft.start,0],[draft.end,draft.points.length-2]] as const){
@@ -450,11 +466,11 @@ export default function App(){
   function rollbackDraft(){
     const last=draftHistory.current.pop()
     if(last){if(!last.points.length){setLocalPlane(undefined);explicitPlane.current=false}setDraft(last)}
-    else if(draft?.points.length&&!p.pipes.some(l=>l.id===draft.id)){setLocalPlane(undefined);explicitPlane.current=false;setDraft(freshPipe())}
+    else if(draft?.points.length&&!p.pipes.some(l=>l.id===draft.id)){setLocalPlane(undefined);explicitPlane.current=false;setDraft(freshPipe(!!draft.sketch))}
   }
   function continuePipe(l:Pipe){
     draftHistory.current=[]
-    if(l.end||l.branchEnd||l.ends?.[1]==='cap'||!freePipeEnds(p).some(e=>e.branch.pipe===l.id&&e.branch.fraction===1))return notice('Выберите свободный торец инструментом прокладки.')
+    if(l.end||l.branchEnd||l.ends?.[1]==='cap'||!freePipeEnds(p,undefined,!!l.sketch).some(e=>e.branch.pipe===l.id&&e.branch.fraction===1))return notice('Выберите свободный торец инструментом прокладки.')
     const points=pipePoints(p,l)
     const end=points.at(-1)!
     explicitPlane.current=false;alignRoutePlane(p,end,sub(end,points.at(-2)!))
@@ -479,6 +495,7 @@ export default function App(){
     setDraft(manualRoutePoint(project,pipe,{at,anchor},pin.diameter))
   }
   function openTee(link?:PipeLink){
+    if(p.pipes.some(l=>l.id===link?.pipe&&l.sketch))return notice('В эскизе выберите точку на линии, тройник подбирать не нужно.')
     if(!focus('select'))return
     setMenu(undefined);setTeeDialog({link})
   }
@@ -486,6 +503,7 @@ export default function App(){
     if(id==='fit-5'){
       setPipeSpot(link);setMenu(undefined);setPanel('reducer');return
     }
+    if(p.pipes.find(l=>l.id===link.pipe)?.sketch)return notice('Арматуру не добавляют к эскизной линии.')
     const part=newInline(p,link,id)
     if(!part)return
     const current=p.pipes.find(x=>x.id===link.pipe)!
@@ -699,10 +717,10 @@ export default function App(){
         {left&&!compact&&!options.presentation&&<CatalogPanel resize={<PanelResize side="left" width={panelWidth.left} resize={resizePanel}/>} p={p} library={s.library} onAdd={add} onLibrary={()=>setPanel('library')} close={()=>setLeft(false)} tab={tab} setTab={setTab} commit={s.commit}/>}
         <main className={'viewport '+(mode==='pipe'||mode==='measure'?'precision':'')}>
           <Scene p={preview} moveAxis={moveAxis} rotation={mode==='rotate'?rotation:undefined} cameraRevision={s.remoteGeneration} onRotationAngle={(axis,angle)=>setRotationReadout({axis,angle})} suspended={!!sceneError} onDimension={editDimension} onDimensionShift={shiftDimension} onPlace={onPlace} onView={setView} selected={selection} selectedPart={partId} options={cameraOptions} mode={mode} view={view} wall={wall}
-            draft={draft} plane={activePlane} freePlacement={freeMovement} snaps={activeSnaps} drawDiameter={diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
+            draft={draft} plane={activePlane} freePlacement={freeMovement} snaps={activeSnaps} drawDiameter={draft?.sketch?draft.diameter:diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
             onPick={onPick} onRoute={acceptRoute} onTransform={transform} onTransformPreview={previewMove} onApi={s=>api.current=s} onError={setSceneError}/>
           {sceneError&&<CadFallback p={preview} wall={wall} moveAxis={moveAxis} invalid={invalid} onTransform={transform} onNavigate={(z,c)=>{setFallbackZoom(z);setFallbackCenter(c)}} zoom={fallbackZoom} center={fallbackCenter} view={view} options={cameraOptions} mode={mode} freePlacement={freeMovement} snaps={activeSnaps} step={activeStep} selected={selection} item={fallbackItem}
-            onEditDimension={editDimension} onDimensionShift={shiftDimension} surfaceMeasure={surfaceMeasure} measurement={measure} onPlace={onPlace} onPick={onPick} onCancel={()=>setFallbackItem(null)} draft={draft} plane={activePlane} diameter={diameter} onRoute={acceptRoute}/>}
+            onEditDimension={editDimension} onDimensionShift={shiftDimension} surfaceMeasure={surfaceMeasure} measurement={measure} onPlace={onPlace} onPick={onPick} onCancel={()=>setFallbackItem(null)} draft={draft} plane={activePlane} diameter={draft?.sketch?draft.diameter:diameter} onRoute={acceptRoute}/>}
           <div className="view-head">
             <div className="view-caption"><div><Box size={16}/><strong>Монтажное пространство</strong></div><span>{roomText}</span></div>
             <div className="view-actions">
@@ -714,8 +732,8 @@ export default function App(){
             </div>
           </div>
           {view==='wall'&&<div className="wall-view"><Select label="Стена" value={String(wall)} options={outline(p.room).map((_,i)=>({value:String(i),label:'Стена '+(i+1)}))} onChange={v=>setWall(+v)}/></div>}
-          {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{!path.length?'Укажите начало на плоскости, патрубке или торце':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
-          <PipeRibbon throughStart={!!localPlane&&!explicitPlane.current} rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={plane} setPlane={setPlane} diameter={diameter} setDiameter={setDiameter}
+          {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{draft.sketch?(draftEnded?'Конец выбран · сохраните линию':path.length?fmt(total)+' мм по оси · выберите точку':'Эскиз · выберите начало на патрубке или плане'):!path.length?'Укажите начало на плоскости, патрубке или торце':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
+          <PipeRibbon toggleSketch={p.pipes.some(l=>l.id===draft.id)?undefined:toggleSketch} throughStart={!!localPlane&&!explicitPlane.current} rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={draft.sketch?activePlane:plane} setPlane={setPlane} diameter={draft.sketch?draft.diameter:diameter} setDiameter={setDiameter}
             undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={toggleRouteDetails} more={right} press={()=>setPanel('press')}/>
           </>}
           {(mode==='select'||mode==='move')&&selectedUnit&&!options.presentation&&<div className="cad-mobile-context" aria-label="Действия с оборудованием">
@@ -816,7 +834,7 @@ export default function App(){
           </div>
         </main>
         {right&&!compact&&!options.presentation&&<Inspector resize={<PanelResize side="right" width={panelWidth.right} resize={resizePanel}/>} p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} title={routing?'Параметры трассы':!room&&selectedPipe?'Свойства трубы':undefined} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}} routeFrom={startAtPort} spin={(u,n)=>{const q=spinTee(u,n);transform(q.id,q.at,q.angle,q.orientation,n)}}>
-          {mode==='pipe'&&draft?<DraftFields p={p} draft={draft} plane={plane} setPlane={setPlane} d={diameter} setD={setDiameter}
+          {mode==='pipe'&&draft?<DraftFields p={p} draft={draft} plane={draft.sketch?activePlane:plane} setPlane={setPlane} d={diameter} setD={setDiameter}
             commit={fn=>setDraft(l=>{if(!l)return;const x=structuredClone(l);fn(x);return x})} rewrite={replaceDraft} routePoint={routePoint} finish={finishPipe}/>:
             !room&&selectedPipe?<PipeInspector p={p} pipe={selectedPipe} network={network} commit={guardedChange} partId={partId}
               choosePart={setPartId} onParallel={()=>setPanel('parallel')} onBranch={()=>openTee(pipeSpot?.pipe===selectedPipe.id?pipeSpot:{pipe:selectedPipe.id,segment:0,fraction:.5})}
@@ -835,7 +853,7 @@ export default function App(){
       </nav>}
       {status?<footer className="statusbar">
         <div><span className="status-dot"/><span>{sceneError?'Монтажный вид':'Готово'}</span><i className="divider"/><span>{count} объектов</span></div>
-        <div className="status-center"><Crosshair size={13}/>{selectedUnit?<code>X {fmt(selectedUnit.at[0])} <b>Y {fmt(selectedUnit.at[1])}</b> Z {fmt(selectedUnit.at[2])}</code>:selectedPipe?<code>Ø {fmt(selectedPipe.diameter)} mm</code>:<code>{roomText}</code>}{selectedUnit&&<span>mm</span>}</div>
+        <div className="status-center"><Crosshair size={13}/>{selectedUnit?<code>X {fmt(selectedUnit.at[0])} <b>Y {fmt(selectedUnit.at[1])}</b> Z {fmt(selectedUnit.at[2])}</code>:selectedPipe?<code>{selectedPipe.sketch?'Эскиз':'Ø '+fmt(selectedPipe.diameter)+' мм'}</code>:<code>{roomText}</code>}{selectedUnit&&<span>mm</span>}</div>
         <div><button onClick={()=>setPanel('help')} title="Управление"><CircleHelp size={15}/> <span>Управление</span></button><i className="divider"/><button onClick={()=>setStatus(false)} title="Свернуть строку состояния" aria-label="Свернуть строку состояния"><PanelBottomClose size={15}/></button></div>
       </footer>:<button className="restore-status" onClick={()=>setStatus(true)} title="Показать строку состояния"><PanelBottomClose size={15}/></button>}
     </div>

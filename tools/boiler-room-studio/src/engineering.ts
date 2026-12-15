@@ -135,7 +135,7 @@ export function planNetwork(project:Project):Network {
   const loadedPins=new Set<string>()
   for(const s of routes.values()){
     const {pipe,points,axes}=s
-    if(!axes.length)continue
+    if(pipe.sketch||!axes.length)continue
     for(const [i,axis] of axes.entries()){
       if(axis.len<.6)warn(s,'geometry','нулевая длина участка '+(i+1),axis.a)
       const wall=pipeWall(pipe,axis.d)
@@ -238,12 +238,14 @@ export function planNetwork(project:Project):Network {
     }
   }
   for(const s of routes.values()){
+    if(s.pipe.sketch)continue
     for(const isEnd of [false,true]){
       const l=isEnd?s.pipe.branchEnd:s.pipe.branchStart
       if(!l||!s.axes.length)continue
       const link=linkedPoint(project,l),parent=routes.get(l.pipe),ax=parent?.axes[l.segment]
       const key=isEnd?'branchEnd':'branchStart'
       if(!link||!parent||!ax||parent===s){warn(s,'open','ответвление потеряло опорный участок');continue}
+      if(parent.pipe.sketch){warn(s,'compatibility','монтажная труба не может опираться на эскизную линию',link.at);continue}
       if(pipeSystem(s.pipe)!==pipeSystem(parent.pipe)||s.pipe.layer!==parent.pipe.layer){
         warn(s,'compatibility','разные слои или системы соединений. Проверьте назначение труб и материал',link.at);continue
       }
@@ -274,6 +276,12 @@ export function planNetwork(project:Project):Network {
   }
   const out=new Map<string,RoutePlan>()
   for(const s of routes.values()){
+    if(s.pipe.sketch){
+      const spans=s.axes.flatMap((ax,i):Span[]=>ax.len>1e-6?[{route:s.pipe.id,segment:i,a:ax.a,b:ax.b,from:0,to:ax.len,
+        diameter:s.pipe.diameter,length:ax.len,stockLength:0}]:[])
+      out.set(s.pipe.id,{pipe:s.pipe,points:s.points,spans,fittings:[],geometricLength:s.axes.reduce((n,a)=>n+a.len,0),stockLength:0})
+      continue
+    }
     const spans:Span[]=[]
     for(const [i,ax] of s.axes.entries()){
       const cuts=ax.cuts.sort((a,b)=>a.lo-b.lo)

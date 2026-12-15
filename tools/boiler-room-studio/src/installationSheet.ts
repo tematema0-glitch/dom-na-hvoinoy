@@ -1,6 +1,6 @@
 import { convexHull, rotated, unitOrientation } from './orientation'
 import { dimensionGeometry, dimensionText } from './dimensionGeometry'
-import { type Point, type Project, type Vec, distance, fmt, outline, pName, portAt } from './model'
+import { type Point, type Project, type Vec, distance, fmt, linkedPoint, outline, pName, portAt, sketchPipeColor } from './model'
 import { fittingLines, planNetwork } from './engineering'
 import { placedMounts } from './takeoff'
 import { type Paper, type Sheet, bodyFootprint, clipFootprint, isRegister, sheetSize, sheets, viewGeometry } from './drawingGeometry'
@@ -50,6 +50,7 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
     `<circle cx="${a[0]}" cy="${a[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}"/>`)
   const tick=([x,y]:Point)=>line([x-1,y+1],[x+1,y-1],blue,.35)
   const layer=(name:string)=>body.push(`</g><g data-layer="${name}">`)
+  const hasSketch=p.pipes.some(l=>l.sketch)
   const provisional=p.units.some(u=>!u.item.verified||u.item.ports.some(pt=>!isMeasuredGrade(positionGrade(pt))))||network.fittings.some(f=>f.provisional)||network.issues.length>0
   const date=new Date(p.updated).toLocaleDateString('ru-RU')
   const leaderLines:string[]=[]
@@ -359,6 +360,7 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
     const colors=new Set<string>()
     for(const route of network.routes.values()){
       const pipe=route.pipe
+      if(sheet.id==='plan'&&!pipe.sketch)continue
       const c=safeColor(p.layers.find(l=>l.id===pipe.layer)?.color??pipe.color)
       const marked=new Set<number>()
       for(const span of [...route.spans].sort((a,b)=>b.length-a.length)){
@@ -367,6 +369,11 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
         if(!segment)continue
         const a=project(segment[0]),b=project(segment[1])
         const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)
+        if(pipe.sketch){
+          if(length>=.15)line(a,b,sketchPipeColor,.55,'2 .85')
+          else dot(a,.62,'white',sketchPipeColor,.3)
+          continue
+        }
         colors.add(pipe.layer)
         if(length<.15)dot(a,Math.max(.58,span.diameter/scale/2),'white',c)
         else line(a,b,c,Math.max(.37,span.diameter/scale*.7))
@@ -379,6 +386,10 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
           }
           leader([(a[0]+b[0])/2+dy/length*3,(a[1]+b[1])/2-dx/length*3],'Ø'+fmt(span.diameter),c)
         }
+      }
+      if(pipe.sketch)for(const link of [pipe.branchStart,pipe.branchEnd]){
+        const at=linkedPoint(p,link)?.at
+        if(at&&visible(at))dot(project(at),.78,sketchPipeColor)
       }
       for(const f of route.fittings){
         if(!nearWall(f.at))continue
@@ -412,7 +423,7 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
       layer('EQUIPMENT')
       equipment()
     }
-    if(sheet.id!=='plan'){
+    if(sheet.id!=='plan'||hasSketch){
       layer('PIPES')
       modelLayers.splice(0,modelLayers.length,...plumbing())
     }
@@ -490,7 +501,8 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
   }
   line([14,h-17],[w-14,h-17],pale,.3)
   text(14,h-11,truncate(p.name,Math.floor((w-160)/2)),3.1,ink)
-  if(provisional)text(w-124,h-11,'Черновик. Не для монтажа',2.85,'#954c22')
+  if(hasSketch)text(w-124,h-11,'Эскизные линии · не для монтажа',2.7,'#704696')
+  else if(provisional)text(w-124,h-11,'Черновик. Не для монтажа',2.85,'#954c22')
   text(w-14,h-11,date+'   /   Лист '+sheetNumber+' из '+sheetList.length,2.9,muted,'end')
   body.push('</g>')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" data-origin-x="${x0}" data-origin-y="${y0}" font-family="Studio Sans, DejaVu Sans, Arial, sans-serif">${body.join('')}</svg>`

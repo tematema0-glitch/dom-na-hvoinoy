@@ -17,7 +17,7 @@ export function pipeInsertionChoices(p:Project,links:PipeLink[]){
     const key=link.pipe+'/'+link.segment
     if(unique.has(key))continue
     const choice=describePipeLink(p,link)
-    if(choice&&choice.layer?.visible!==false&&!choice.layer?.locked)unique.set(key,choice)
+    if(choice&&!p.pipes.some(l=>l.id===link.pipe&&l.sketch)&&choice.layer?.visible!==false&&!choice.layer?.locked)unique.set(key,choice)
   }
   return [...unique.values()].filter(choice=>choice!==undefined).sort((a,b)=>
     a.name.localeCompare(b.name,'ru')||a.layerName.localeCompare(b.layerName,'ru')||

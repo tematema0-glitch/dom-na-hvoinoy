@@ -45,7 +45,7 @@ export function flowFromStartPort(pin:Port):Pipe['flow']{
 }
 
 export function draftPortMatch(p:Project,pipe:Pipe,unit:string,pin:Port,diameter:number):PortMatch{
-  if(pipe.points.length)return portMatch(pipe,pin,diameter)
+  if(pipe.sketch||pipe.points.length)return portMatch(pipe,pin,diameter)
   const layer=portRouteLayer(p,unit,pin,pipe.layer)
   return layer?portMatch({...pipe,layer},pin,diameter):
     {status:'blocked',reason:'Разблокируйте или добавьте слой назначения патрубка.'}
@@ -53,6 +53,7 @@ export function draftPortMatch(p:Project,pipe:Pipe,unit:string,pin:Port,diameter
 
 export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
   if(pin.function==='service')return {status:'blocked',reason:'Сервисное отверстие не предназначено для подключения трубы'}
+  if(pipe.sketch)return {status:'direct',reason:'Эскизная привязка без проверки совместимости'}
   if (pin.status === 'unused' || pin.status === 'reserve') {
     return {status:'blocked', reason:'Сделайте патрубок рабочим перед подключением'}
   }

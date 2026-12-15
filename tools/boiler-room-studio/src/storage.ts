@@ -90,7 +90,7 @@ function guard(v:unknown):v is Project{
     Array.isArray(p.room.openings)&&p.room.openings.every(o=>o&&[o.wall,o.offset,o.width,o.sill,o.height].every(Number.isFinite))&&
     Array.isArray(p.room.partitions)&&p.room.partitions.every(q=>q&&point(q.from,2)&&point(q.to,2)&&Number.isFinite(q.thickness)&&(q.height===undefined||Number.isFinite(q.height)&&q.height>0)&&(q.bottom===undefined||Number.isFinite(q.bottom)))&&
     Array.isArray(p.units)&&p.units.every(u=>u&&typeof u.id==='string'&&point(u.at,3)&&Number.isFinite(u.angle)&&(u.orientation===undefined||validOrientation(u.orientation))&&(!u.wallLock||Number.isInteger(u.wallLock.wall)&&Number.isFinite(u.wallLock.gap))&&validItem(u.item))&&
-    Array.isArray(p.pipes)&&p.pipes.every(l=>l&&l.points?.length>=2&&l.points.every(a=>point(a,3))&&Number.isFinite(l.diameter)&&l.diameter>0&&
+    Array.isArray(p.pipes)&&p.pipes.every(l=>l&&l.points?.length>=2&&l.points.every(a=>point(a,3))&&Number.isFinite(l.diameter)&&l.diameter>0&&(l.sketch===undefined||l.sketch===true)&&
       (!l.parallel||point(l.parallel.direction,3)&&Number.isFinite(l.parallel.distance)&&Number.isInteger(l.parallel.start)&&Number.isInteger(l.parallel.end))&&(!l.diameters||Array.isArray(l.diameters)&&l.diameters.every(d=>Number.isFinite(d)&&d>0))&&
       (!l.inline||Array.isArray(l.inline)&&l.inline.every(r=>r&&validItem(r.item)&&[r.segment,r.fraction,r.length].every(Number.isFinite))))&&
     Array.isArray(p.layers)&&Array.isArray(p.extras)&&Array.isArray(p.notes)&&

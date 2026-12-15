@@ -3,7 +3,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { type Item, type Port, type Unit, type Room, type Vec, type Project, type Point, outline, portAt, anchorFor } from './model'
+import { type Item, type Port, type Unit, type Room, type Vec, type Project, type Point, outline, portAt, anchorFor, sketchPipeColor } from './model'
 
 import { elbowCore, planNetwork, type Fitting, type Network } from './engineering'
 import { placedMounts } from './takeoff'
@@ -680,6 +680,13 @@ export function renderPipe(project:Project,p:Project['pipes'][number],opt:SceneO
   const group=new T.Group();group.userData={id:p.id}
   if(!plan)return group
   const color=opt.systemColors?project.layers.find(l=>l.id===p.layer)?.color??p.color:(p.smart&&p.color==='#bac4ca'?'#c3cdd3':p.color)
+  if(p.sketch){
+    for(const span of plan.spans){
+      const shape=tube(group,vec(span.a),vec(span.b),.009,sketchPipeColor,.82,8)
+      if(shape){shape.userData.segment=span.segment;shape.castShadow=false;shape.receiveShadow=false}
+    }
+    return group
+  }
   const steel=opt.systemColors?color:'#c4ccd1'
   for(const span of plan.spans){
     const a=vec(span.a),b=vec(span.b),r=span.diameter/2000

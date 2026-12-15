@@ -117,6 +117,7 @@ export function check(p:Project, network:Network=planNetwork(p),includeOpen=true
   const lines:PhysicalSegment[]=[]
   const toolChecks:Array<()=>void>=[]
   for(const plan of network.routes.values()){
+    if(plan.pipe.sketch)continue
     if (outOfSync(p,plan.pipe)) say(plan.pipe.id,'Не удалось сохранить межосевое расстояние. Проверьте закреплённые концы и отводы.','geometry',plan.points[0])
     const l=plan.pipe,name=l.label??p.layers.find(x=>x.id===l.layer)?.name??l.name
     for(const s of plan.spans)lines.push({id:l.id,route:l.id,a:s.a,b:s.b,r:s.diameter/2+(l.insulation??0),name,kind:'tube'})

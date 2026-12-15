@@ -28,6 +28,7 @@ export function rows(p:Project,network=planNetwork(p)){
     else addItem(i)
   }
   for(const route of network.routes.values()){
+    if(route.pipe.sketch)continue
     const l=route.pipe,m=1+p.reserve/100
     const invalid=network.issues.some(w=>w.id===l.id&&w.kind!=='open')
     const survey=terminalSurvey(p,l)
@@ -81,6 +82,7 @@ export function cutRows(p:Project,network=planNetwork(p)){
   const result:CutRow[]=[]
   const fit=(route:string,seg:number,at:number[])=>network.fittings.find(f=>f.mouths.some(m=>m.route===route&&m.segment===seg&&distance(m.at,at as [number,number,number])<.15))
   for(const [routeIndex,r] of [...network.routes.values()].entries()){
+    if(r.pipe.sketch)continue
     const name=r.pipe.label||p.layers.find(l=>l.id===r.pipe.layer)?.name||r.pipe.name
     // A reference point on a straight axis is not a butt joint. Keep a single blank.
     const blanks:(Span&{last:number})[]=[]
@@ -123,7 +125,7 @@ export function placedMounts(p:Project,network=planNetwork(p)){
   const result:{id:string;at:[number,number,number];direction:[number,number,number];item:Item;diameter:number}[]=[]
   for(const mount of p.mounts??[]){
     const plan=network.routes.get(mount.pipe)
-    if(!plan||!Number.isFinite(mount.step)||mount.step<=5)continue
+    if(!plan||plan.pipe.sketch||!Number.isFinite(mount.step)||mount.step<=5)continue
     for(const span of plan.spans){
       if(mount.segments&&!mount.segments.includes(span.segment))continue
       const first=Math.ceil((span.from-mount.offset)/mount.step)*mount.step+mount.offset

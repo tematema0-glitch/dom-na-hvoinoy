@@ -306,7 +306,7 @@ export function Scene(props:Props){
             const pin=anchored(p,candidate)
             if(!pin)continue
             const match=draftPortMatch(p,draft,pin.u.id,pin.pin,ref.current.drawDiameter??draft.diameter)
-            if(match.status==='blocked'||isPortTaken(p,candidate,draft.id))score+=radius*2
+            if(match.status==='blocked'||!draft.sketch&&isPortTaken(p,candidate,draft.id))score+=radius*2
             else if(match.status!=='direct')score+=radius*.25
           }
           if(score<best){best=score;anchor=candidate}
@@ -318,11 +318,26 @@ export function Scene(props:Props){
         const screen:[number,number]=[localX,localY]
         if(!alt&&plane.ends!==false){
           let best=isTouch?25:12,selected:ReturnType<typeof freePipeEnds>[number]|undefined
-          for(const end of freePipeEnds(p,ref.current.draft?.id)){
+          for(const end of freePipeEnds(p,ref.current.draft?.id,!!ref.current.draft?.sketch)){
             const [px,py,z]=project(end.at),d=Math.hypot(px-localX,py-localY)
             if(d<best&&Math.abs(z)<=1){best=d;selected=end}
           }
           if(selected)return {...selected,screen,snap:'Свободный торец'}
+        }
+        if(!alt&&ref.current.draft?.sketch&&plane.ends!==false){
+          const hit=ray.intersectObjects(content.children.filter(o=>o.userData.pipe&&o.visible),true).find(h=>{
+            let group:T.Object3D|null=h.object
+            while(group&&!group.userData.pipe)group=group.parent
+            return !!group&&group.userData.id!==ref.current.draft?.id
+          })
+          let group:T.Object3D|null=hit?.object??null
+          while(group&&!group.userData.pipe)group=group.parent
+          const pipe=p.pipes.find(l=>l.id===group?.userData.id&&p.layers.find(k=>k.id===l.layer)?.visible!==false)
+          if(hit&&pipe){
+            const branch=nearestLink(pipePoints(p,pipe),world(hit.point),pipe.id,0)
+            const at=linkedPoint(p,branch)?.at
+            if(branch&&at)return {branch,at,screen,snap:'Точка на трассе'}
+          }
         }
         const wp=workplane(p,plane),at=intersectWorkplane(world(ray.ray.origin),ray.ray.direction.toArray(),wp)
         if(!at)return {screen,snap:'Плоскость видна с ребра. Выберите другой вид или плоскость.'}
@@ -727,7 +742,7 @@ export function Scene(props:Props){
       const pin=anchored(p,anchor),mesh=group.children[0]
       if(!pin||!(mesh instanceof T.Mesh)||!(mesh.material instanceof T.MeshBasicMaterial))continue
       const match=draftPortMatch(p,draft,pin.u.id,pin.pin,drawDiameter??draft.diameter)
-      const occupied=isPortTaken(p,anchor,draft.id)
+      const occupied=!draft.sketch&&isPortTaken(p,anchor,draft.id)
       mesh.material.color.set(occupied||match.status==='blocked'?'#9ca8b8':match.status==='direct'?'#138179':'#c77d24')
     }
     e.draw()

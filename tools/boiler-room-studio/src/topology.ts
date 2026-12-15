@@ -15,7 +15,7 @@ export function buildTopology(p:Project,network=planNetwork(p)):Topology{
   const used=new Set<string>()
   const connect=(e:GraphEdge)=>{
     edges.push(e)
-    if(e.kind!=='internal'){used.add(e.from);used.add(e.to)}
+    if(e.kind!=='internal'&&!network.routes.get(e.route??'')?.pipe.sketch){used.add(e.from);used.add(e.to)}
   }
   for(const u of p.units){
     const ids=u.item.ports.map((port,i)=>{
@@ -83,7 +83,7 @@ export function buildTopology(p:Project,network=planNetwork(p)):Topology{
       const invalid=network.issues.some(issue=>issue.id===pipe.id&&
         (issue.kind==='compatibility'||issue.kind==='geometry'||issue.kind==='missing')&&
         issue.at&&distance(issue.at,pin.at)<.3)
-      if(invalid||pipe.smart&&(match.status==='blocked'||match.status==='unknown'))continue
+      if(pipe.sketch&&match.status==='blocked'||invalid||pipe.smart&&(match.status==='blocked'||match.status==='unknown'))continue
       const f=nodes.get(pipe.id+'/'+key)
       const plain=pipe.id+'/node/'+(i?points.length-1:0)+'/port'
       if(f?.ports.includes(f.id+'/device'))connect({id:pipe.id+'/'+key+'/contact',kind:'contact',from:f.id+'/device',to:pinId,route:pipe.id,layer:pipe.layer})
@@ -103,7 +103,7 @@ export function pipeConnections(p:Project,id:string){
 export function isPortTaken(p:Project,a:Anchor,ignore?:string){
   const q=anchored(p,a)
   if(!q)return false
-  return p.pipes.some(pipe=>pipe.id!==ignore&&[pipe.start,pipe.end].some(pin=>{
+  return p.pipes.some(pipe=>!pipe.sketch&&pipe.id!==ignore&&[pipe.start,pipe.end].some(pin=>{
     const b=anchored(p,pin)
     return b?.u.id===q.u.id&&b.index===q.index
   }))

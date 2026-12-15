@@ -242,7 +242,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
     const fraction=Math.max(0,Math.min(1,((world.x-a[0])*dx+(world.y-a[1])*dy)/(dx*dx+dy*dy||1)))
     const at=add(path[i],mul(sub(path[i+1],path[i]),fraction))
     const branch:PipeLink={pipe:id,segment:i,fraction}
-    if(mode==='pipe'&&draft){if(manual||e.altKey)directionPick(e);else onRoute(addPoint(draft,at,undefined,branch),draft.points.length>0)}
+    if(mode==='pipe'&&draft){if(e.altKey||manual&&(!draft.sketch||plane.ends===false))directionPick(e);else onRoute(addPoint(draft,at,undefined,branch),draft.points.length>0)}
     else {
       const pipe=p.pipes.find(l=>l.id===id)
       const tangent=norm(sub(path[i+1],path[i]))
@@ -287,7 +287,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
       {routes.map(l=>{
         const path=pipePoints(p,l)
         return <g key={l.id}>
-          <polyline points={pts(path)} fill="none" stroke={invalid.includes(l.id)?'#df5241':selected.includes(l.id)?'#5572fb':p.layers.find(k=>k.id===l.layer)?.color??l.color} strokeWidth={selected.includes(l.id)?4:2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+          <polyline points={pts(path)} fill="none" stroke={invalid.includes(l.id)?'#df5241':selected.includes(l.id)?'#5572fb':l.sketch?'#8651bc':p.layers.find(k=>k.id===l.layer)?.color??l.color} strokeDasharray={l.sketch?'6 4':undefined} strokeWidth={selected.includes(l.id)?4:2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
           {!item&&path.slice(1).map((b,i)=>{
             const [x1,y1]=screen(path[i]),[x2,y2]=screen(b)
             return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth="16" vectorEffect="non-scaling-stroke"
@@ -298,7 +298,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
       {!item&&(mode==='measure'||mode==='pipe'&&(!manual||plane.ports!==false))&&units.flatMap(u=>u.item.ports.map((pin,i)=>{
         const at=portAt(u,pin),[cx,cy]=screen(at),anchor=anchorFor(u,i)
         const state=mode==='pipe'&&draft?draftPortMatch(p,draft,u.id,pin,diameter).status:'direct'
-        const occupied=mode==='pipe'&&draft&&isPortTaken(p,anchor,draft.id)
+        const occupied=mode==='pipe'&&draft&&!draft.sketch&&isPortTaken(p,anchor,draft.id)
         const color=occupied||state==='blocked'?'#9ca8b8':state==='direct'?'#138179':'#c77d24'
         return <circle key={u.id+'/'+i} cx={cx} cy={cy} r={Math.max(w,h)/146} fill={color} stroke="white" vectorEffect="non-scaling-stroke" onPointerUp={e=>{
           e.stopPropagation()
@@ -306,7 +306,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
           else onPick({id:u.id,at,anchor})
         }}><title>{pName(u)+' · '+pin.name}</title></circle>
       }))}
-      {!item&&mode==='pipe'&&manual&&draft&&plane.ends!==false&&freePipeEnds(p,draft.id).map(({at,branch})=>{
+      {!item&&mode==='pipe'&&manual&&draft&&plane.ends!==false&&freePipeEnds(p,draft.id,!!draft.sketch).map(({at,branch})=>{
         const [x,y]=screen(at)
         return <rect key={branch.pipe+'/'+branch.fraction} x={x-16} y={y-16} width={32} height={32} fill="#2863a6" stroke="white" onPointerUp={e=>{
           e.stopPropagation()
