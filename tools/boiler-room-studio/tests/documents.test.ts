@@ -138,3 +138,28 @@ test('PNG не выдаёт файл при потере контекста до
   await assert.rejects(captureScenePng(present,draw,()=>{},5),SceneCaptureUnavailable)
   assert.equal(await captureScenePng(present,draw,cb=>cb(good)),good)
 })
+
+test('Плотные позиции на A4 и A3 не перекрываются и ведут к полной ведомости',()=>{
+  const p=newProject()
+  p.units=Array.from({length:34},(_,i)=>makeUnit('pump',[850+i%3,600+i*45,870+i%4]))
+  const [plan]=sheets(p)
+  for(const paper of ['A4','A3'] as const){
+    const value=svg(p,plan,20,paper)
+    assert.equal(value,svg(p,plan,20,paper))
+    const {w,h}=sheetSize(p,plan,20,paper)
+    const marks=[...value.matchAll(/data-equipment-position="(\d+)"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]+\/><text[^>]+>(\d+)<\/text><\/g>/g)]
+    assert.deepEqual(marks.map(m=>Number(m[1])),Array.from({length:34},(_,i)=>i+1))
+    assert.ok(marks.every(m=>m[1]===m[6]))
+    const bounds=marks.map(m=>m.slice(2,6).map(Number))
+    for(const [i,[x,y,bw,bh]] of bounds.entries()){
+      assert.ok(x>=14-1e-8&&x+bw<=w-14+1e-8&&y>=31.7&&y+bh<h-29)
+      for(const [a,b,aw,ah] of bounds.slice(0,i)){
+        assert.ok(x>=a+aw||a>=x+bw||y>=b+ah||b>=y+bh,'Перекрылись позиции на листе '+paper)
+      }
+    }
+    const page=sheets(p).findIndex(s=>s.id==='equipment-0')+1
+    assert.match(value,new RegExp('ведомости оборудования, лист '+page))
+    const first=value.indexOf('data-equipment-position='),last=value.lastIndexOf('data-equipment-position=')
+    assert.doesNotMatch(value.slice(first,last),/<line\b/)
+  }
+})

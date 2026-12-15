@@ -52,25 +52,51 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
   const layer=(name:string)=>body.push(`</g><g data-layer="${name}">`)
   const provisional=p.units.some(u=>!u.item.verified||u.item.ports.some(pt=>!isMeasuredGrade(positionGrade(pt))))||network.fittings.some(f=>f.provisional)||network.issues.length>0
   const date=new Date(p.updated).toLocaleDateString('ru-RU')
+  const leaderLines:string[]=[]
   const labels:string[]=[]
   const positions:{x:number;y:number;r:number}[]=[]
-  const legends:string[]=[]
-  const leader=(a:Point,msg:string,c=blue,priority=false)=>{
+  const equipmentRegisterPage=sheetList.findIndex(s=>s.id==='equipment-0')+1
+  let positionedEquipment=0
+  const leader=(a:Point,msg:string,c=blue,equipmentPosition?:number)=>{
     const r=msg.length*1.05+1.7
-    for(const d of [0,5,10,15,20,26,32]){
-      for(const angle of [0,Math.PI,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4,Math.PI*.75,-Math.PI*.75]){
-        const x=a[0]+Math.cos(angle)*d,y=a[1]+Math.sin(angle)*d
-        if(x-r<12||x+r>w-12||y<34||y>h-32)continue
-        if(positions.some(q=>Math.abs(q.x-x)<q.r+r+.8&&Math.abs(q.y-y)<5.4))continue
-        positions.push({x,y,r})
-        const start=body.length
-        if(d)line(a,[x,y],c,.22)
-        rect(x-r,y-2.25,r*2,4.6,'white',priority?c:'none',.28,1.5)
-        text(x,y+1.02,msg,priority?3.15:2.8,c,'middle')
-        labels.push(...body.splice(start))
-        return
+    const inside=(x:number,y:number)=>x-r>=14&&x+r<=w-14&&y>=34&&y<=h-32
+    const clear=(x:number,y:number)=>!positions.some(q=>Math.abs(q.x-x)<q.r+r+1.2&&Math.abs(q.y-y)<6.4)
+    const place=(x:number,y:number)=>{
+      positions.push({x,y,r})
+      const start=body.length
+      const dx=x-a[0],dy=y-a[1]
+      if(Math.hypot(dx,dy)>.1){
+        // End at the badge border, not inside it. All leaders are painted before
+        // all badges, so a leader can never strike through a neighboring number.
+        const edge=Math.min(1,r/Math.abs(dx),2.3/Math.abs(dy))
+        line(a,[x-dx*edge,y-dy*edge],c,.22)
+        if(equipmentPosition!==undefined)dot(a,.46,c)
       }
+      leaderLines.push(...body.splice(start))
+      if(equipmentPosition!==undefined){
+        positionedEquipment++
+        body.push(`<g data-equipment-position="${equipmentPosition}">`)
+      }
+      rect(x-r,y-2.25,r*2,4.6,'white',equipmentPosition!==undefined?c:'none',.28,1.5)
+      text(x,y+1.02,msg,equipmentPosition!==undefined?3.15:2.8,c,'middle')
+      if(equipmentPosition!==undefined)body.push('</g>')
+      labels.push(...body.splice(start))
     }
+    const angles=[0,Math.PI,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4,Math.PI*.75,-Math.PI*.75]
+    const radii=equipmentPosition===undefined?[0,5,10,15,20,26,32]:[0,7,10,14,19,25,32,41,52]
+    for(const d of radii)for(const angle of (d?angles:[0])){
+      const x=a[0]+Math.cos(angle)*d,y=a[1]+Math.sin(angle)*d
+      if(inside(x,y)&&clear(x,y)){place(x,y);return}
+    }
+    if(equipmentPosition===undefined)return
+    // An unusually dense cluster still gets a position: choose the nearest
+    // free point on a sheet-space grid, rather than dropping the marker.
+    let nearest:Point|undefined,best=Infinity
+    for(let y=34;y<=h-32;y+=7)for(let x=14+r;x<=w-14-r;x+=2*r+1.3){
+      const d=(x-a[0])**2+(y-a[1])**2
+      if(d<best&&clear(x,y)){nearest=[x,y];best=d}
+    }
+    if(nearest)place(...nearest)
   }
   const dimension=(a:Point,b:Point,value:string,offset=7)=>{
     const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
@@ -271,9 +297,8 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
             const q=portAt(u,pin)
             if(visible(q))dot(project(q),Math.max(.54,Math.min(1.5,pin.diameter/scale/2)),'white',blue,.35)
           }
-          legends.push((i+1)+' '+pName(u))
           const at=contour.reduce(([x,y],[a,b]):Point=>[x+a/contour.length,y+b/contour.length],[0,0])
-          if(sheet.id!=='pipes')leader(at,String(i+1),ink,true)
+          if(sheet.id!=='pipes')leader(at,String(i+1),ink,i+1)
         }
         continue
       }
@@ -322,10 +347,9 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
           const q=portAt(u,pin)
           if(visible(q))dot(project(q),Math.max(.54,Math.min(1.5,pin.diameter/scale/2)),'white',blue,.35)
         }
-        legends.push((i+1)+' '+pName(u))
         if(sheet.id!=='pipes'){
           const at:Point=isPlan?project(u.at):[center,(top+bottom)/2]
-          leader(at,String(i+1),ink,true)
+          leader(at,String(i+1),ink,i+1)
           if(isWall&&bodyW>6)leader([center,bottom+3],'+'+fmt(u.at[1]),muted)
         }
       }
@@ -427,7 +451,7 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
       leader(project(label),value)
 
     }
-    body.push(...labels)
+    body.push(...leaderLines,...labels)
     layer('NOTES')
     for(const n of p.notes.filter(n=>n.view===sheet.id)){
       // A reference stores the view origin at creation. Legacy notes stay in sheet space.
@@ -449,7 +473,10 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
     for(const x of [barStart,barEnd])line([x,h-23.5],[x,h-20.5],ink,.43)
     text(barEnd,h-24.5,barLength+' мм',2.9,ink,'end')
     if(sheet.id==='plan'||!modelLayers.length){
-      text(14,h-21,truncate(legends.join('   ·   '),Math.floor((barStart-20)/1.9)),2.9,muted)
+      if(positionedEquipment&&equipmentRegisterPage){
+        const reference='Позиции — в ведомости оборудования, лист '+equipmentRegisterPage
+        text(14,h-21,reference.length*1.8<barStart-20?reference:'Ведомость: лист '+equipmentRegisterPage,2.9,muted)
+      }
     }else{
       let x=14
       for(const system of modelLayers){
