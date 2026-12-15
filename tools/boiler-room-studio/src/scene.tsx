@@ -6,7 +6,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { type Anchor, type PipeLink, type Project, type Vec, type Point, fmt, unitBounds, outline, pName, type Pipe, distance, linkedPoint, anchored, pipePoints } from './model'
 import { disposeGenerated, mountGeometry, roomGeometry, unitGeometry, renderPipe, renderDraft, portMarkers, vec, type SceneOptions } from './geometry'
-import { add, approach, between, defaultPlane, freePipeEnds, intersectWorkplane, manualRoutePoint, mul, nearestLink, routeTo, snapOnPlane, sub, norm, dot, workplane, type RouteTarget, type Workplane } from './routing'
+import { add, approach, between, defaultPlane, freePipeEnds, intersectWorkplane, manualRoutePoint, mul, nearestLink, projectToWorkplane, routeTo, snapOnPlane, sub, norm, dot, workplane, type RouteTarget, type Workplane } from './routing'
 import { planNetwork } from './engineering'
 import { check } from './validation'
 import { draftParallels } from './parallelLinks'
@@ -366,15 +366,9 @@ export function Scene(props:Props){
         if(o&&p.layers.find(l=>l.id===o.parent.layer)?.locked!==true)return {id:o.parent.id,branch,at:o.at,screen:[localX,localY]}
       }
       const wp=route?workplane(p,plane):workplane(p,{...defaultPlane,kind:'floor'})
-      let surface=new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(...wp.n),vec(wp.origin))
-      let point=ray.ray.intersectPlane(surface,new T.Vector3())
-      if(route&&Math.abs(ray.ray.direction.dot(surface.normal))<.05){
-        const last=ref.current.draft?.points.at(-1)??wp.origin
-        surface=new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new T.Vector3()),vec(last))
-        point=ray.ray.intersectPlane(surface,new T.Vector3())
-        if(point){surface=new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(...wp.n),vec(wp.origin));surface.projectPoint(point,point)}
-      }
-      const at=mode==='measure'&&closest?(branch&&!ref.current.surfaceMeasure?linkedPoint(p,branch)?.at??world(closest.point):world(closest.point)):point?snapOnPlane(world(point),wp,step):undefined
+      const planePoint=intersectWorkplane(world(ray.ray.origin),ray.ray.direction.toArray(),wp)
+      if(route&&!planePoint)return {screen:[localX,localY],snap:'Плоскость видна с ребра. Выберите другой вид или плоскость.'}
+      const at=mode==='measure'&&closest?(branch&&!ref.current.surfaceMeasure?linkedPoint(p,branch)?.at??world(closest.point):world(closest.point)):planePoint?snapOnPlane(planePoint,wp,step):undefined
       if(at&&step&&(mode==='measure'||route)&&!(mode==='measure'&&(branch||measuredSurface))){
         const threshold=isTouch?22:10
         const near:Vec[]=[]
@@ -394,7 +388,8 @@ export function Scene(props:Props){
         const snap=closestGuide(p,at,Math.max(1,span*1000/h/camera.zoom*threshold))
         if(snap)near.push(snap)
         let best=threshold, point:Vec|undefined
-        for(const target of near){
+        for(const candidate of near){
+          const target=route?projectToWorkplane(candidate,wp):candidate
           const [px,py,pz]=project(target)
           const d=Math.hypot(px-localX,py-localY)
           if(d<best&&Math.abs(pz)<=1){best=d;point=target}

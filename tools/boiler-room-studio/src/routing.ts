@@ -47,14 +47,17 @@ export function snapOnPlane(at:Vec,plane:Plane,step:number){
 }
 function planeAxes(plane:Plane):Vec[]{return [plane.u,plane.v,plane.n]}
 export type RouteTarget={at:Vec; anchor?:Anchor; branch?:PipeLink}
+/** Only explicit sockets/taps may move a route point off the drawing plane. */
+export function projectToWorkplane(at:Vec,plane:Plane):Vec {
+  const delta=sub(at,plane.origin)
+  return add(plane.origin,add(mul(plane.u,dot(delta,plane.u)),mul(plane.v,dot(delta,plane.v))))
+}
 export function intersectWorkplane(origin:Vec,direction:Vec,plane:Plane):Vec|undefined{
   const scale=dot(direction,plane.n)
   if(Math.abs(scale)<1e-8)return
   const t=dot(sub(plane.origin,origin),plane.n)/scale
   if(t<0)return
-  const at=add(origin,mul(direction,t))
-  const delta=sub(at,plane.origin)
-  return add(plane.origin,add(mul(plane.u,dot(delta,plane.u)),mul(plane.v,dot(delta,plane.v))))
+  return projectToWorkplane(add(origin,mul(direction,t)),plane)
 }
 
 /** Append one confirmed point. Fitting validation never adds nodes to a manual route. */

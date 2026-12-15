@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, uid } from '../src/model'
-import { defaultPlane, dot, norm, offsetPath, routeTo, sub, workplane } from '../src/routing'
+import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane } from '../src/routing'
 import { buildTopology } from '../src/topology'
 import { check } from '../src/validation'
 import { adjustSlope, bypassRun, inlineFromItem, moveEquipment, reroute, shiftRun, splitRouteAt } from '../src/routeEdits'
@@ -221,4 +221,13 @@ test('Перемещение магистрали не тянет за собо�
   syncParallelRoutes(p)
   assert.equal(outOfSync(p,copies[0]),false)
   assert.equal(copies[0].dn,0)
+})
+
+test('Геометрическая подсказка не вытягивает трубу из выбранной плоскости',()=>{
+  const p=newProject()
+  const xy=workplane(p,{...defaultPlane,kind:'xy',depth:140})
+  assert.deepEqual(projectToWorkplane([620,410,0],xy),[620,410,140])
+  assert.deepEqual(intersectWorkplane([620,410,-200],[0,0,1],xy),[620,410,140])
+  assert.deepEqual(intersectWorkplane([500,220,-100],[.5,19/24,1],xy),[620,410,140])
+  assert.equal(intersectWorkplane([620,410,0],[1,0,0],xy),undefined)
 })
