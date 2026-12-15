@@ -2,6 +2,7 @@ import {
   type Anchor, type EquipmentConfig, type Item, type Port, type Project, type ServiceZone, type Unit, type Vec,
   anchorFor, catalog, normalizeEquipment, port, uid,
 } from './model'
+import { unconfirmInstanceSurvey } from './portEvidence'
 import { pipeConnections, detachPipeEnd } from './topology'
 
 export function equipmentFamily(i:Item){
@@ -145,7 +146,8 @@ export function commitConfig(i:Item,c:EquipmentConfig,rawSize:Vec):Item{
   const original=normalizeEquipment(i)
   // Preserve the manufacturer's identity only when the incoming record has a source and the user keeps its geometry.
   const selectedPorts=c.manualPorts?original.ports:base.ports.map(p=>{
-    const old=original.ports.find(o=>o.id===p.id)
+    const matched=original.ports.find(o=>o.id===p.id)
+    const old=matched&&unconfirmInstanceSurvey(matched)
     return old?{...old,...p,type:c.family==='valve'?p.type:old.type??p.type}:p
   })
   return {...i,verified:false,size,shape:base.shape,config:structuredClone(c),ports:selectedPorts,paths:c.manualPorts?original.paths:base.paths}
@@ -160,7 +162,7 @@ export function resizeEquipmentBody(item:Item,size:Vec):Item {
     const axis=port.bodyFace==='front'?2:0, sign=port.bodyFace==='left'?-1:1
     const at=[...port.at] as Vec
     at[axis]+=sign*(size[axis]-item.size[axis])/2
-    return {...port,at}
+    return at[axis]===port.at[axis]?port:{...unconfirmInstanceSurvey(port,['position']),at}
   })
   return {...item,ports,size:[...size],verified:false,activeSizeProfile:undefined,zones:item.zones?.map(zone=>zone.id==='anode-access'&&item.sku==='108161'
     ?{...zone,size:[size[0],zone.size[1],size[2]],at:[zone.at[0],size[1],zone.at[2]]}:zone)}

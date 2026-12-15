@@ -5,7 +5,7 @@ export type Vec = [number, number, number]
 export type Point = [number, number]
 export type Evidence = {
   grade:'A'|'B'|'C'|'D'|'Unknown'; label:string; document?:string; url?:string;
-  page?:string; article?:string; revision?:string; checked?:string; note?:string;
+  page?:string; article?:string; revision?:string; checked?:string; note?:string; source?:'instance-survey';
 }
 export type SizeProfile = {id:string; name:string; size:Vec; evidence:Evidence}
 export type Port = {

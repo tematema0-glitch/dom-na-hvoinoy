@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { Check, PencilRuler, Plus, Save, Trash2 } from 'lucide-react'
 import { type EquipmentConfig, type Evidence, type Item, type Project, type Unit, type Vec, catalog, distance, equipmentEnvelope, fmt, port, uid } from './model'
 import { commitConfig, defaultConfig, defaultZone, familyName, previewReplacement, resizeEquipmentBody, withSizeProfile, type ReplacementRow, zoneNames } from './equipment'
+import { canConfirmPortSurvey, confirmPortSurvey, editablePortEvidence as editable, isInstanceSurvey, unconfirmInstanceSurvey, type SurveyField } from './portEvidence'
 import { myBoiler, productCatalog } from './productCatalog'
 import { IconButton, Modal, Num, Select, Txt, fileData } from './ui'
 const variantList:Record<string,{value:string;label:string}[]>={
@@ -55,10 +56,19 @@ export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab=
     const pin=q.ports.find(o=>o.id===id)
     if(pin){fn(pin);pin.evidence={...pin.evidence,...fields};if(fields.position||fields.direction){delete pin.recess;delete pin.bodyFace}q.verified=false}
   })
-  const editable:Evidence={grade:'D',label:'Индивидуальный ввод · источник и измерение не подтверждены'}
+  const confirmSurvey=(pin:Item['ports'][number],field:SurveyField)=>{
+    const what=field==='position'?'координаты торца XYZ, мм':'вектор направления'
+    const vector=field==='position'?pin.at:pin.direction
+    if(!window.confirm(`Подтвердить ${what} патрубка «${pin.name}» (${vector.map(fmt).join(' / ')}) по фактическому замеру? Отметка относится только к этому экземпляру.`))return
+    update(q=>{
+      const index=q.ports.findIndex(o=>o.id===pin.id)
+      if(index<0)return
+      q.ports[index]=confirmPortSurvey(q.ports[index],field,new Date().toLocaleDateString('ru-RU'))
+    })
+  }
   const saveConfigured=()=>{
     if(!safe())return notice('Укажите название и направление каждого патрубка')
-    save({...preparedWithVariants,id:uid(),group:'Моя библиотека',revision:(item.revision??0)+1});notice('Конфигурация сохранена в личную библиотеку')
+    save({...preparedWithVariants,ports:preparedWithVariants.ports.map(pin=>unconfirmInstanceSurvey(pin)),id:uid(),group:'Моя библиотека',revision:(item.revision??0)+1});notice('Конфигурация сохранена в личную библиотеку')
   }
   return <Modal title="Параметры оборудования" close={close} wide>
     <div className="dialog-tabs">{[['body','Конфигурация'],['ports','Патрубки и связи'],['zones','Обслуживание']].map(([id,n])=><button key={id} className={id===tab?'current':''} onClick={()=>setTab(id)}>{n}</button>)}</div>
@@ -173,6 +183,14 @@ export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab=
           <div className="paired"><Txt label="Назначение" value={pin.name} onChange={v=>update(q=>q.ports[i].name=v)}/><Txt label="Инженерная система" value={pin.service??''} onChange={v=>update(q=>q.ports[i].service=v)}/></div>
           <div className="triple">{pin.at.map((n,j)=><Num key={j} label={['X торца','Y торца','Z торца'][j]} value={n} suffix="мм" precision={6} onChange={v=>portEdit(pin.id!,{position:editable},q=>q.at[j]=v)}/>)}</div>
           <div className="triple">{pin.direction.map((n,j)=><Num key={j} label={['Вектор X','Вектор Y','Вектор Z'][j]} value={item.ports.find(q=>q.id===pin.id)?.direction[j]??n} precision={6} onChange={v=>portEdit(pin.id!,{direction:editable},q=>q.direction[j]=v)}/>)}</div>
+          {(canConfirmPortSurvey(pin,'position')||canConfirmPortSurvey(pin,'direction')||isInstanceSurvey(pin.evidence?.position)||isInstanceSurvey(pin.evidence?.direction))&&<div className="detail">
+            <p className="hint">Замер только для этого экземпляра. Посадка и резьба не подтверждаются.</p>
+            {(['position','direction'] as const).map(field=>{
+              const name=field==='position'?'XYZ торца':'Направление',entry=pin.evidence?.[field]
+              return isInstanceSurvey(entry)?<p key={field}>{name}: по замеру · {entry?.checked}</p>:
+                canConfirmPortSurvey(pin,field)&&<button className="subtle" type="button" key={field} onClick={()=>confirmSurvey(pin,field)}>{field==='position'?'Подтвердить XYZ по замеру':'Подтвердить направление по замеру'}</button>
+            })}
+          </div>}
           <div className="paired"><Num label="Наружный Ø соединения / трубы" suffix="мм" min={1} value={pin.diameter} onChange={v=>portEdit(pin.id!,{diameters:editable},q=>q.diameter=v)}/><Num label="DN" value={pin.dn??0} min={0} onChange={v=>portEdit(pin.id!,{diameters:editable},q=>q.dn=v||undefined)}/></div>
           <div className="paired"><Num label="Наружный Ø резьбы" suffix="мм" min={0} precision={6} value={pin.threadOutside??0} onChange={v=>portEdit(pin.id!,{diameters:editable},q=>q.threadOutside=v||undefined)}/><Num label="Ø прохода" suffix="мм" min={0} precision={6} value={pin.bore??0} onChange={v=>portEdit(pin.id!,{diameters:editable},q=>q.bore=v||undefined)}/></div>
           <Select label="Использование" value={pin.function??'pipe'} options={[{value:'pipe',label:'Подключение трубы'},{value:'service',label:'Сервисное отверстие'}]} onChange={v=>update(q=>q.ports[i].function=v as 'pipe'|'service')}/>
@@ -181,7 +199,7 @@ export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab=
         {manual&&<Select label="Тип соединения" value={pin.type??'Резьба внутренняя'} options={[...new Set([pin.type??'Резьба внутренняя',...portTypes])]} onChange={v=>update(q=>q.ports[i].type=v)}/>}</div>
         {manual&&<div className="paired"><Txt label="Резьба (например, G 1)" value={pin.thread??''} onChange={v=>update(q=>q.ports[i].thread=v)}/><Txt label="Стандарт резьбы" value={pin.threadStandard??''} onChange={v=>update(q=>q.ports[i].threadStandard=v)}/>
         <Num label="Выступ / монтажная длина" value={pin.projection??28} min={0} max={2000} suffix="мм" precision={6} onChange={n=>portEdit(pin.id!,{projection:editable},q=>{
-          if(q.bodyFace){const delta=n-(q.projection??28);q.at=q.at.map((value,j)=>value+delta*q.direction[j]) as Vec}
+          if(q.bodyFace){const delta=n-(q.projection??28);q.at=q.at.map((value,j)=>value+delta*q.direction[j]) as Vec;if(delta)q.evidence=unconfirmInstanceSurvey(q,['position']).evidence}
           q.projection=n
         })}/>
         <Num label="Глубина посадки" value={pin.insertion??0} min={0} suffix="мм" onChange={n=>update(q=>q.ports[i].insertion=n)}/>

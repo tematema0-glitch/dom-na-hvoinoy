@@ -4,12 +4,21 @@ import { type Point, type Project, type Vec, distance, fmt, outline, pName, port
 import { fittingLines, planNetwork } from './engineering'
 import { placedMounts } from './takeoff'
 import { type Paper, type Sheet, bodyFootprint, clipFootprint, isRegister, sheetSize, sheets, viewGeometry } from './drawingGeometry'
-import { isMeasuredGrade, portConnectionLines, portUsage, positionGrade } from './portEvidence'
+import { isInstanceSurvey, isMeasuredGrade, portConnectionLines, portUsage, positionGrade } from './portEvidence'
 import { wallProfile } from './roomShape'
 import { safeColor, xml } from './schematic'
 
 const ink='#1d344b', blue='#255888', muted='#516980', pale='#a3b6c6'
 const truncate=(s:string,n:number)=>s.length<=n?s:s.slice(0,n-1)+'…'
+const portTitleLines=(name:string)=>{
+  if(name.length<=20)return [name]
+  const words=name.split(/\s+/)
+  if(words.length<2)return [name]
+  const total=name.length/2
+  let pivot=1
+  for(let i=2;i<words.length;i++)if(Math.abs(words.slice(0,i).join(' ').length-total)<Math.abs(words.slice(0,pivot).join(' ').length-total))pivot=i
+  return [words.slice(0,pivot).join(' '),words.slice(pivot).join(' ')]
+}
 const points=(p:Point[])=>p.map(([x,y])=>x+','+y).join(' ')
 
 export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',network=planNetwork(p)) {
@@ -84,9 +93,9 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
       const grade=positionGrade(pt)
       const coordinates=portAt(u,pt)
       return [
-        String(i+1),pName(u),pt.name,...coordinates.map(n=>fmt(isMeasuredGrade(grade)?n:Math.round(n))),
+        String(i+1),pName(u),portTitleLines(pt.name),...coordinates.map(n=>fmt(isMeasuredGrade(grade)?n:Math.round(n))),
         [fmt(pt.diameter),pt.dn?fmt(pt.dn):'—'].join(' / '),
-        grades[grade],portUsage(pt),portConnectionLines(pt)
+        isInstanceSurvey(pt.evidence?.position)?['B · замер','экземпляра']:grades[grade],portUsage(pt),portConnectionLines(pt)
       ]
     })):p.units.map((u,i)=>[
       String(i+1),pName(u),[u.item.maker,u.item.model].filter(Boolean).join(' ')||'—',

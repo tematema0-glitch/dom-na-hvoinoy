@@ -1,4 +1,5 @@
 import { axisOrientation, compose, normalizeOrientation } from './orientation'
+import { unconfirmInstanceSurvey } from './portEvidence'
 import { type Project, type Vec, pipePoints, uid } from './model'
 export function captureAssembly(p:Project,selection:string[]){
   const picked=new Set(selection),units=p.units.filter(u=>picked.has(u.id)).map(u=>structuredClone(u))
@@ -27,6 +28,7 @@ export function insertAssembly(target:Project,origin:Project,move:Vec,angle:numb
   for(const unit of origin.units){
     if(unit.groupId&&!groups.has(unit.groupId))groups.set(unit.groupId,uid())
     const q={...structuredClone(unit),id:uids.get(unit.id)!,at:position(unit.at),angle:angle+(mirror?-unit.angle:unit.angle),locked:false,wallLock:undefined,groupId:unit.groupId?groups.get(unit.groupId):undefined}
+    q.item.ports=q.item.ports.map(pin=>unconfirmInstanceSurvey(pin))
     if(unit.orientation){
       const [x,y,z,w]=unit.orientation
       q.orientation=compose(axisOrientation([0,1,0],angle),mirror?normalizeOrientation([x,-y,-z,w]):unit.orientation)

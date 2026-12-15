@@ -6,6 +6,8 @@ import {planNetwork, verifiedFits} from '../src/engineering'
 import {inoxFittingCount, inoxMatch, inoxPipe, inoxPipeRows, inoxSystem} from '../src/valtecInox'
 import {buildTopology,unitPortId} from '../src/topology'
 import {cutCSV, cutRows, cutStock, rows, type CutRow} from '../src/takeoff'
+import { confirmPortSurvey, editablePortEvidence, isInstanceSurvey } from '../src/portEvidence'
+import { insertAssembly } from '../src/assemblies'
 import {check} from '../src/validation'
 import {commitConfig,defaultConfig} from '../src/equipment'
 
@@ -215,4 +217,39 @@ test('Численная посадка не разрешает раскрой �
   pin.evidence!.direction!.grade='A'
   delete pin.evidence!.position
   assert.equal(cutRows(p)[0].eligible,false)
+})
+
+
+test('Замер XYZ, направления и монтажная посадка имеют независимые условия раскроя',()=>{
+  const {p,u,pin}=socket()
+  const checked='15.12.2026'
+  const draft={...pin,evidence:{position:editablePortEvidence,projection:editablePortEvidence}}
+  const xyz=confirmPortSurvey(draft,'position',checked)
+  assert.ok(isInstanceSurvey(xyz.evidence?.position))
+  assert.equal(xyz.evidence?.projection,draft.evidence.projection)
+  assert.equal(xyz.evidence?.thread,undefined)
+  assert.equal(xyz.evidence?.direction,undefined)
+  u.item.ports[0]=xyz
+  assert.equal(cutRows(p)[0].eligible,false)
+  const measured=confirmPortSurvey(xyz,'direction',checked)
+  assert.equal(measured.insertion,20)
+  u.item.ports[0]=JSON.parse(JSON.stringify(measured))
+  assert.equal(cutRows(p)[0].cut,1020)
+  assert.equal(cutRows(p)[0].eligible,true)
+  u.item.ports[0]={...measured,insertion:undefined}
+  assert.equal(cutRows(p)[0].eligible,false)
+  for(const data of [{status:'reserve'},{status:'unused'},{function:'service'}] as const){
+    const blocked={...draft,...data}
+    assert.equal(confirmPortSurvey(blocked,'position',checked),blocked)
+    u.item.ports[0]={...measured,...data}
+    assert.equal(cutRows(p)[0].eligible,false)
+  }
+  const invalid={...draft,direction:[0,0,0] as Vec}
+  assert.equal(confirmPortSurvey(invalid,'direction',checked),invalid)
+  u.item.ports[0]=measured
+  const copy=newProject()
+  insertAssembly(copy,p,[0,100,0],0)
+  assert.equal(copy.units[0].item.ports[0].evidence?.position?.grade,'D')
+  assert.equal(copy.units[0].item.ports[0].evidence?.direction?.grade,'D')
+  assert.ok(isInstanceSurvey(u.item.ports[0].evidence?.position))
 })
