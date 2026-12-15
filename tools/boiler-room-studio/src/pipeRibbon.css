@@ -84,3 +84,12 @@
 
 .studio2 .ribbon-sketch-toggle {font-size:.76rem;line-height:1.15;min-width:0}
 .studio2 .ribbon-sketch-toggle[aria-pressed=true] {border-color:#8651bc;color:var(--text);box-shadow:inset 0 0 0 1px #8651bc}
+
+.studio2 .ribbon-routing[hidden]{display:none}
+.studio2 .pipe-ribbon.ribbon-compact{width:max-content;min-width:0;max-width:calc(100% - 13px)}
+.studio2 .ribbon-compact .ribbon-sub{padding:0;flex-wrap:nowrap}
+.studio2 .ribbon-compact .ribbon-finish{white-space:nowrap}
+.studio2 .viewport:has(.ribbon-compact) .live-pipe{bottom:68px}
+@media(max-width:900px) and (orientation:landscape) and (max-height:500px){
+  .studio2 .pipe-ribbon.ribbon-compact{max-width:calc(100% - 105px)}
+}

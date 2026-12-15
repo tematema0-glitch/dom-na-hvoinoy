@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { Check, ChevronDown, CircleHelp, Copy, Crosshair, GitBranch, Link2, Minus, Plus, Settings2, Trash2, Undo2, Unplug, Waypoints, Wrench, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, Crosshair, GitBranch, Link2, Minus, Plus, Settings2, Trash2, Undo2, Unplug, Waypoints, Wrench, X } from 'lucide-react'
 import { type Anchor, type FittingKind, type FittingSpec, type InlinePart, type Pipe, type PipeLink, type Project, type Vec,
   anchorFor, anchored, catalog, diametersFor, distance, fmt, fittingNodeKey, matchingNodeIds, makeSmartPipe, outline, pipePoints, pName, pressSystem, resolveDimensionPoint, segmentDiameter, uid, universalPress } from './model'
 import { type Fitting, type Network, fittingLabels, inlineCatalog, planNetwork, tapCatalog, verifiedFits } from './engineering'
@@ -28,6 +28,7 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
 }){
   const options=diametersFor(p)
   const [precise,setPrecise]=useState(false)
+  const [collapsed,setCollapsed]=useState(false)
   const [length,setLength]=useState(250)
   const [axis,setAxis]=useState('X+')
   const choices=routeChoices(draft)
@@ -40,8 +41,8 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
     ;(append??rewrite)(manualRoutePoint(p,draft,{at:point},diameter))
     setPrecise(false)
   }
-  return <div className="pipe-ribbon" aria-label="Инструменты рисования трубы">
-    <div className="ribbon-routing">
+  return <div className={'pipe-ribbon'+(collapsed?' ribbon-compact':'')} aria-label="Инструменты рисования трубы">
+    <div className="ribbon-routing" hidden={collapsed}>
       {!draft.sketch?<select aria-label="Режим прокладки" value={plane.mode??'manual'} onChange={e=>setPlane({...plane,mode:e.target.value as Workplane['mode']})}>
         {modes.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}
       </select>:<span>Без подбора фитингов</span>}
@@ -54,15 +55,15 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
       {throughStart&&<span title="Глубину можно изменить в параметрах трассы">По торцу</span>}
       {canExtend&&<button className="subtle" type="button" onClick={()=>setPrecise(!precise)} aria-pressed={precise}>Длина</button>}
     </div>
-    {choice&&(choice.service||choice.provisional)&&<div className="routing-notice">
+    {!collapsed&&choice&&(choice.service||choice.provisional)&&<div className="routing-notice">
       {choice.service?'Проверьте доступ для обслуживания. ':''}{choice.provisional?'Размеры фитингов предварительные.':''}
     </div>}
-    {precise&&canExtend&&<div className="routing-fields">
+    {!collapsed&&precise&&canExtend&&<div className="routing-fields">
       <Num label="Длина участка" min={1} value={length} onChange={setLength} suffix="мм"/>
       <Select label="Направление" value={axis} options={offsetDirections} onChange={setAxis}/>
       <button className="subtle" onClick={extend}>Добавить</button>
     </div>}
-    {!draft.sketch&&<div className="ribbon-main">
+    {!collapsed&&!draft.sketch&&<div className="ribbon-main">
       <div className="ribbon-heading"><Waypoints size={17}/><b>Труба</b></div>
       <div className="diameter-pills" aria-label="Наружный диаметр">
         {options.map(d=><button type="button" key={d} aria-label={'Диаметр '+d+' мм'} aria-pressed={diameter===d} className={diameter===d?'chosen':''} onClick={()=>setDiameter(d)}>{d}</button>)}
@@ -70,7 +71,7 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
       <button className={'ribbon-more '+(more?'chosen':'')} title="Параметры трассы" aria-label="Параметры трассы" aria-expanded={more} onClick={details}><Settings2 size={17}/></button>
     </div>}
     <div className="ribbon-sub">
-      <div className="quick-select"><select aria-label="Рабочая плоскость" value={plane.kind} onChange={e=>setPlane({...plane,kind:e.target.value as PlaneKind})}>{ws.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select><ChevronDown size={12}/></div>
+      {!collapsed&&<><div className="quick-select"><select aria-label="Рабочая плоскость" value={plane.kind} onChange={e=>setPlane({...plane,kind:e.target.value as PlaneKind})}>{ws.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select><ChevronDown size={12}/></div>
       {plane.kind==='wall'&&<div className="quick-select"><select aria-label="Монтажная стена" value={plane.wall} onChange={e=>setPlane({...plane,wall:+e.target.value})}>
         {outline(p.room).map((_,i)=><option value={i} key={i}>Стена {i+1}</option>)}
       </select><ChevronDown size={12}/></div>}
@@ -79,7 +80,11 @@ export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiam
         {!draft.sketch&&plane.kind==='wall'&&<small>До наружной стенки трубы {fmt(plane.depth-diameter/2)} мм</small>}
       </div>}
       <div className="ribbon-spacer"/>
-      {!draft.sketch&&<IconButton label="Настроить диаметры и пресс-системы" onClick={press}><Wrench size={15}/></IconButton>}
+      {!draft.sketch&&<IconButton label="Настроить диаметры и пресс-системы" onClick={press}><Wrench size={15}/></IconButton>}</>}
+      <button type="button" className="icon-btn ribbon-collapse" aria-expanded={!collapsed}
+        aria-label={collapsed?'Развернуть панель трубы':'Свернуть панель трубы'}
+        title={collapsed?'Развернуть панель трубы':'Свернуть панель трубы'}
+        onClick={()=>setCollapsed(v=>!v)}>{collapsed?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button>
       <IconButton label="Убрать последний поворот" disabled={!draft.points.length} onClick={undo}><Undo2 size={16}/></IconButton>
       <IconButton label="Закрыть рисование" onClick={cancel}><X size={16}/></IconButton>
       <button className="primary ribbon-finish" disabled={draft.points.length<2} onClick={finish}><Check size={16}/><span>{draft.sketch?'Сохранить линию':'Завершить трубу'}</span></button>

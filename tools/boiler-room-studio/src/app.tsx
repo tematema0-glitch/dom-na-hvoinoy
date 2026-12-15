@@ -177,9 +177,18 @@ export default function App(){
     setLocalPlane(undefined);explicitPlane.current=false;draftHistory.current=[]
     setDraft(freshPipe(!draft.sketch))
   }
-  const cancelPipe=()=>{setLocalPlane(undefined);explicitPlane.current=false;setDraft(undefined);draftHistory.current=[];setMode('select');setMenu(undefined)}
+  const confirmDiscardPipe=()=>{
+    if(!draft||draft.points.length<2)return true
+    const saved=p.pipes.find(l=>l.id===draft.id)
+    if(saved&&saved.points.length===draft.points.length&&!draftHistory.current.length)return true
+    return window.confirm(draft.sketch?'Закрыть рисование? Несохранённая эскизная линия будет удалена.':'Закрыть рисование? Несохранённая трасса будет удалена.')
+  }
+  const cancelPipe=()=>{
+    if(!confirmDiscardPipe())return
+    setLocalPlane(undefined);explicitPlane.current=false;setDraft(undefined);draftHistory.current=[];setMode('select');setMenu(undefined)
+  }
   const focus=(next:Mode)=>{
-    if(mode!==next&&mode==='pipe'&&(draft?.points.length??0)>=2&&!confirm('Выйти из рисования без сохранения трассы?'))return false
+    if(mode!==next&&mode==='pipe'&&!confirmDiscardPipe())return false
     api.current?.place(null);setFallbackItem(null);setMode(next);setRoom(false);setMenu(undefined)
     if(next==='pipe'){
       if(mode!==next){draftHistory.current=[];setLocalPlane(undefined);explicitPlane.current=false}
@@ -561,13 +570,14 @@ export default function App(){
   useEffect(()=>{
     const fn=(e:KeyboardEvent)=>{
       if((e.target as HTMLElement).closest('input,select,textarea,dialog,[contenteditable]')||panel||dimensionId||movePending||teeDialog)return
-      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();return}
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(mode==='pipe'){if(!e.shiftKey)rollbackDraft()}else if(e.shiftKey)redo();else undo();return}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();s.version();notice('Версия проекта сохранена');return}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'&&page==='edit'){e.preventDefault();duplicate();return}
       if(page!=='edit')return
       if((e.metaKey||e.ctrlKey)&&e.code==='KeyC'&&selection.length){e.preventDefault();clipboard.current=captureAssembly(p,selection);notice('Скопировано в буфер редактора');return}
       if((e.metaKey||e.ctrlKey)&&e.code==='KeyV'&&clipboard.current){e.preventDefault();paste(clipboard.current);return}
       if(e.key==='Escape'){if(menu){setMenu(undefined);return}if(mode==='pipe'){cancelPipe();return}focus('select');select([]);return}
+      if(e.key==='Enter'&&(e.target as HTMLElement).closest('button,a,[role=button]'))return
       if(e.key==='Delete'||(e.key==='Backspace'&&mode!=='pipe')){e.preventDefault();remove();return}
       if(e.key==='Enter'&&mode==='pipe'&&draft?.points.length){e.preventDefault();finishPipe();return}
       if(e.key==='Backspace'&&mode==='pipe'){e.preventDefault();rollbackDraft();return}

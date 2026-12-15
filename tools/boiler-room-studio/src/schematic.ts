@@ -1,22 +1,93 @@
-import { fmt, sketchPipeColor, type Point, type Project } from './model'
+import { fmt, linkedPoint, sketchPipeColor, type Point, type Project } from './model'
 import { type Collector, circuitRoomTitle } from './house'
 import { isConnected, loopRows, meters } from './floorSchedule'
 import { draftMark, floorApproved } from './floorApproval'
-import { type GraphEdge, type GraphNode, buildTopology } from './topology'
+import { type GraphEdge, type GraphNode, type Topology, buildTopology } from './topology'
 export const xml=(s:unknown)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 export const safeColor=(paint:string|undefined)=>paint&&/^#[a-f0-9]{6}$/i.test(paint)?paint:'#71829a'
 type Datum={node:GraphNode;index:number;portPositions:Map<string,Point>;at:Point}
 export type SchemeLayout={w:number;h:number;markup:string}
+// Presentation only: a sketch can dock to a tube without adding a fitting or
+// occupying a real port. Split the drawing edge, never the engineering network.
+function withSketchDocks(p:Project,graph:Topology,system:string){
+  const edges=graph.edges
+  const tubeEdges=new Map<string,GraphEdge[]>()
+  for(const edge of edges)if(edge.kind==='tube'&&edge.route&&(system==='all'||edge.layer===system)){
+    const list=tubeEdges.get(edge.route)??[]
+    list.push(edge);tubeEdges.set(edge.route,list)
+  }
+  const cuts=new Map<string,Map<number,[string,string]>>()
+  const docks=new Set<string>()
+  const contacts:GraphEdge[]=[]
+  for(const pipe of p.pipes)if(pipe.sketch&&(system==='all'||pipe.layer===system)){
+    const source=graph.network.routes.get(pipe.id)
+    if(!source)continue
+    for(const [side,link] of [['start',pipe.branchStart],['end',pipe.branchEnd]] as const){
+      if(!link||link.pipe===pipe.id)continue
+      const from=pipe.id+'/node/'+(side==='end'?source.points.length-1:0)+'/port'
+      const dock=linkedPoint(p,link)
+      if(!dock||!graph.ports.has(from))continue
+      for(const edge of tubeEdges.get(link.pipe)??[]){
+        if(!edge.id.startsWith(link.pipe+'/tube/'+link.segment+'/'))continue
+        const A=graph.ports.get(edge.from)!,B=graph.ports.get(edge.to)!
+        const d=B.at.map((x,i)=>x-A.at[i]),offset=dock.at.map((x,i)=>x-A.at[i])
+        const squared=d.reduce((sum,x)=>sum+x*x,0)
+        if(!squared)continue
+        const fraction=d.reduce((sum,x,i)=>sum+x*offset[i],0)/squared
+        if(fraction<-.00001||fraction>1.00001||Math.hypot(...offset.map((x,i)=>x-fraction*d[i]))>.25)continue
+        const t=Math.round(Math.max(0,Math.min(1,fraction))*100000)
+        const end=t===0?A:t===100000?B:undefined
+        const id=end?.object??edge.id+'/sketch-dock/'+t
+        if(end){
+          // Do not turn a physical fitting into a sketch symbol.
+          if(graph.nodes.get(id)?.kind!=='fitting')docks.add(id)
+          contacts.push({id:from+'/dock',kind:'contact',from,to:end.id,route:pipe.id,layer:pipe.layer})
+        }else{
+          let node=graph.nodes.get(id)
+          if(!node){
+            node={id,kind:'junction',name:'Эскизный узел',ports:[],at:dock.at}
+            graph.nodes.set(id,node);docks.add(id)
+          }
+          const port=(name:string)=>{
+            const key=id+'/'+name
+            if(!graph.ports.has(key)){
+              node.ports.push(key)
+              graph.ports.set(key,{...A,id:key,object:id,label:'Эскизный узел',at:dock.at})
+            }
+            return key
+          }
+          const split=cuts.get(edge.id)??new Map()
+          split.set(t,[port('before'),port('after')]);cuts.set(edge.id,split)
+          contacts.push({id:from+'/dock',kind:'contact',from,to:port(from),route:pipe.id,layer:pipe.layer})
+        }
+        break
+      }
+    }
+  }
+  graph.edges=edges.flatMap(edge=>{
+    const split=cuts.get(edge.id)
+    if(!split)return [edge]
+    let from=edge.from
+    const pieces:GraphEdge[]=[]
+    for(const [t,[before,after]] of [...split].sort((a,b)=>a[0]-b[0])){
+      pieces.push({...edge,id:edge.id+'/piece/'+t,from,to:before});from=after
+    }
+    return [...pieces,{...edge,from}]
+  }).concat(contacts)
+  return docks
+}
+
 export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,selection:string[]=[]):SchemeLayout{
   if(system==='floor-heating')return heatingScheme(p)
   const graph=buildTopology(p),fittings=graph.network.fittings
+  const sketchDocks=withSketchDocks(p,graph,system)
   const external=graph.edges.filter(e=>e.kind!=='internal'&&(system==='all'||e.layer===system))
   const getNode=(port:string)=>graph.ports.get(port)?.object
   const related=new Set(external.flatMap(e=>[getNode(e.from),getNode(e.to)]))
   // Plain pipe ends touching a unit are pass-through graph vertices, not open mouths.
   const contacts=new Set(external.filter(e=>e.kind==='contact').flatMap(e=>[e.from,e.to]))
   const visible=[...graph.nodes.values()].filter(n=>n.kind==='equipment'&&(system==='all'||related.has(n.id))||
-    related.has(n.id)&&(n.kind==='free'&&!n.ports.some(k=>contacts.has(k))||n.kind==='fitting'&&fittings.some(f=>f.id===n.id&&['tee','reducer','inline','tap'].includes(f.kind))))
+    related.has(n.id)&&(sketchDocks.has(n.id)||n.kind==='free'&&!n.ports.some(k=>contacts.has(k))||n.kind==='fitting'&&fittings.some(f=>f.id===n.id&&['tee','reducer','inline','tap'].includes(f.kind))))
   const chosen=new Set(visible.map(n=>n.id))
   type Chained={a:string;b:string;routes:string[];forward?:boolean;diameter?:number;layer?:string}
   const adjacent=new Map<string,GraphEdge[]>()
@@ -82,7 +153,7 @@ export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,sel
       const delta=other.at[0]-d.at[0]
       sides[delta===0?(other.at[1]<d.at[1]?0:1):delta<0?0:1].push(port)
     }
-    const half=d.node.kind==='equipment'?16:d.node.kind==='free'?2.5:8
+    const half=d.node.kind==='equipment'?16:d.node.kind==='free'||sketchDocks.has(d.node.id)?2.5:8
     for(const [side,ids] of sides.entries())for(const [i,id] of ids.entries()){
       const y=(i-(ids.length-1)/2)*Math.min(3.8,(d.node.kind==='equipment'?17:6)/Math.max(1,ids.length-1))
       d.portPositions.set(id,[d.at[0]+(side?half:-half),d.at[1]+y])
@@ -99,7 +170,7 @@ export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,sel
   text(15,18,'BOILER ROOM STUDIO  /  ИНЖЕНЕРНЫЕ СИСТЕМЫ',4.1,'start','#2456ca')
   text(15,27,'Принципиальная схема · '+p.name.slice(0,55),6)
   text(w-15,26,system==='all'?'Все системы':p.layers.find(l=>l.id===system)?.name??'',3.7,'end')
-  const openCount=visible.filter(n=>n.kind==='free').length,detached=visible.filter(n=>n.kind==='equipment'&&!edgesByNode.has(n.id)).length
+  const openCount=visible.filter(n=>n.kind==='free'&&!sketchDocks.has(n.id)).length,detached=visible.filter(n=>n.kind==='equipment'&&!edgesByNode.has(n.id)).length
   text(w-15,17,'Свободных концов '+openCount+'   /   Без связей '+detached,3.2,'end',openCount||detached?'#9b4c23':'#196957')
   line([15,32],[w-15,32],'#91a7bd',.25)
   if(!sequence.length)text(w/2,h/2,'Добавьте оборудование и соединения',5,'middle','#64758b')
@@ -195,6 +266,9 @@ export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,sel
       const internalNames=[...new Set(routes.map(e=>e.label))].filter(Boolean)
       if(internalNames.length>1)text(x,y+25,internalNames.map(n=>n?.split(' ')[0]).join(' / ').slice(0,39),2.6,'middle','#627c95')
       if(!d.portPositions.size)text(x+14,y-6,'—',3,'end','#b25d25')
+    }else if(sketchDocks.has(node.id)){
+      raw.push(`<circle data-sketch-dock="true" cx="${x}" cy="${y}" r="2.8" fill="${sketchPipeColor}"/>`)
+      text(x,y+9,'Эскизный узел',2.8,'middle',sketchPipeColor)
     }else if(node.kind==='free'){
       text(x,y+9,'Свободный конец',2.8,'middle','#9b4c23')
       raw.push(`<circle cx="${x}" cy="${y}" r="2.5" stroke="#71839a" stroke-width=".55" fill="white"/>`)
@@ -219,7 +293,7 @@ export function schemeSvg(p:Project,system='all',fixed?:Record<string,Point>,sel
     text(footerX+8,h-14.9,l.name,3)
     footerX+=Math.max(40,18+l.name.length*1.85)
   }
-  text(w-15,h-11,'Без масштаба  ·  Фактические связи модели',3,'end')
+  text(w-15,h-11,links.some(l=>l.routes.some(r=>graph.network.routes.get(r)?.pipe.sketch))?'Без масштаба · Пунктир: эскиз, не для монтажа':'Без масштаба · Фактические связи модели',3,'end')
   return {w,h,markup:`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="Studio Sans, DejaVu Sans, Arial, sans-serif">${raw.join('')}</svg>`}
 }
 

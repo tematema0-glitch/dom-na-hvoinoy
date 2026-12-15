@@ -306,4 +306,10 @@ test('Эскизное ответвление не режет монтажную
   assert.deepEqual(after.routes.get(main.id),before.routes.get(main.id))
   assert.deepEqual(cutRows(p),takeoff)
   assert.equal(check(p,after,false).some(w=>w.id===sketch.id),false)
+  const scheme=schemeSvg(p).markup
+  assert.match(scheme,/data-sketch-dock="true"/)
+  assert.equal((scheme.match(/>Свободный конец<\/text>/g)??[]).length,3)
+  assert.equal((scheme.match(/data-route=/g)??[]).length,3)
+  assert.doesNotMatch(schemeSvg(p,'cold').markup,/data-sketch-dock/)
+  assert.deepEqual(planNetwork(p).fittings,before.fittings)
 })
