@@ -15,7 +15,8 @@ export function Num({label,value,min,max,step=1,onChange,suffix,precision}:{labe
     const n=e.currentTarget.valueAsNumber
     const v=Number.isFinite(n)?Math.min(max??Infinity,Math.max(min??-Infinity,n)):value
     if(v!==value)onChange(v)
-    e.currentTarget.value=format(v)
+    // Show committed props until a change is accepted (some edits require confirmation).
+    e.currentTarget.value=display
   }}/>{suffix&&<small>{suffix}</small>}</span></label>
 }
 export function Txt({label,value,onChange,placeholder,type='text'}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;type?:string}){

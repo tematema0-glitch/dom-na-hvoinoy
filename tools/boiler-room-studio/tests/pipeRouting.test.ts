@@ -1,3 +1,4 @@
+import { applyConstraints, axisLockConflict } from "../src/cadConstraints"
 import { insertTee } from "../src/teePlacement"
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
@@ -250,4 +251,20 @@ test('Точная врезка образует два проходных по�
   assert.ok(distance(portAt(result.unit,c),[1525,850,1300+spec.faces[2]])<.001)
   assert.equal(p.pipes.length,1)
   assert.match(insertTee(p,{...link,fraction:.001},spec,0).reason??'',/недостаточно места/)
+})
+
+test('Блокировка оси неведущего объекта запрещает групповое смещение и сохраняет движение по свободной оси',()=>{
+  const p=newProject()
+  const a={...makeUnit('pump',[1200,900,1300]),groupId:'locks'}
+  const b={...makeUnit('pump',[2400,900,1300]),groupId:'locks',axisLocks:[true,false,false] as [boolean,boolean,boolean]}
+  p.units=[a,b]
+  const ids=[a.id,b.id]
+  const bad=moveEquipment(p,ids,{id:a.id,at:[1400,900,1300],angle:a.angle},false)
+  assert.equal(bad.units[1].at[0],2600)
+  assert.match(axisLockConflict(bad,p)??'',/заблокирована координата X/)
+  assert.equal(applyConstraints(bad,p),axisLockConflict(bad,p))
+  const good=moveEquipment(p,ids,{id:a.id,at:[1200,970,1300],angle:a.angle},false)
+  assert.equal(applyConstraints(good,p),undefined)
+  assert.deepEqual(good.units.map(u=>u.at),[[1200,970,1300],[2400,970,1300]])
+  assert.deepEqual(p.units.map(u=>u.at),[[1200,900,1300],[2400,900,1300]])
 })

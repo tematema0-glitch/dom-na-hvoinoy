@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { ArrowDownToLine, Box, Check, ChevronDown, CircleHelp, ClipboardList, Crosshair, Expand, FileText, Flame, FolderOpen, GitBranch, Hand, House, Layers3, Magnet, Maximize, Minus, Moon, MousePointer2, Move, PanelBottomClose, PanelLeftOpen, PanelRightOpen, Plus, Redo2, RotateCw, Ruler, Settings2, Sun, TriangleAlert, Wrench, Undo2, Waypoints, X } from 'lucide-react'
 import { captureAssembly,insertAssembly } from './assemblies'
 import { defaultSnaps, snapLabels, type CadSnaps } from './cadPlacement'
-import { applyConstraints,selectionFor } from './cadConstraints'
+import { applyConstraints, axisLockConflict, selectionFor } from './cadConstraints'
 import { type Unit,anchorFor,portAt } from './model'
 import { inlineFromItem } from './routeEdits'
 import { portMatch } from './connections'
@@ -270,7 +270,7 @@ export default function App(){
   }
   function applyMove(a:MoveAction,detach:boolean){
     let next:Project
-    try{next=plannedMove(a,detach);dimensionPreview(a,next)}catch(e){notice(e instanceof Error?e.message:'Размер не изменён');return}
+    try{next=plannedMove(a,detach);const blocked=axisLockConflict(next,p);if(blocked)throw new Error(blocked);dimensionPreview(a,next)}catch(e){notice(e instanceof Error?e.message:'Размер не изменён');return}
     const issues=additionalWarnings(next)
     const severe=issues.find(w=>w.kind==='collision')
     const invalidTurn=a.orientation&&issues.find(w=>['collision','compatibility','geometry','missing'].includes(w.kind))
@@ -291,7 +291,6 @@ export default function App(){
   function transform(id:string,at:Vec,angle:number,orientation?:Orientation,teeSpin?:number){
     const u=p.units.find(u=>u.id===id)
     if(!u||u.locked)return
-    if(u.axisLocks?.some((lock,i)=>lock&&Math.abs(at[i]-u.at[i])>1e-6))return notice('Снимите блокировку координаты, чтобы переместить объект по этой оси.')
     if(orientation)orientation=normalizeOrientation(orientation)
     if(distance(at,u.at)<.001&&(orientation?sameOrientation(orientation,unitOrientation(u)):Math.abs(angle-u.angle)<.001))return
     if(orientation&&contact){
@@ -303,13 +302,16 @@ export default function App(){
     if(!ids.length)return notice('В группе есть заблокированное оборудование')
     const linked=p.pipes.filter(l=>l.start&&ids.includes(l.start.unit)||l.end&&ids.includes(l.end.unit))
     if(linked.some(l=>p.layers.find(k=>k.id===l.layer)?.locked)){notice('Сначала разблокируйте слой подключённой трубы');select([...selection]);return}
-    if(linked.length||additionalWarnings(plannedMove(action,false)).some(w=>w.kind==='collision'))setMovePending(action)
+    const candidate=plannedMove(action,false)
+    const conflict=axisLockConflict(candidate,p)
+    if(conflict)return notice(conflict)
+    if(linked.length||additionalWarnings(candidate).some(w=>w.kind==='collision'))setMovePending(action)
     else applyMove(action,false)
   }
   function previewMove(id:string,at:Vec,angle:number,orientation?:Orientation){
     const action={id,at,angle,orientation}
     const next=moveEquipment(p,affected(action).map(u=>u.id),action,false,true)
-    return check(next,undefined,false).some(w=>w.kind==='collision'&&(w.id===id||w.other===id))
+    return !!axisLockConflict(next,p)||check(next,undefined,false).some(w=>w.kind==='collision'&&(w.id===id||w.other===id))
   }
   function paste(source?:Project){
     if(!source||!source.units.length&&!source.pipes.length)return notice('Сначала выберите объект для копирования')

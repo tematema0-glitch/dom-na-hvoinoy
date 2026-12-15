@@ -1,9 +1,21 @@
-import { type Project,type Unit,type Vec,unitBounds,inRoom } from './model'
+import { type Project,type Unit,type Vec,unitBounds,inRoom,pName } from './model'
 import { cadWalls } from './cadPlacement'
 import { moveEquipment } from './routeEdits'
 import { syncParallelRoutes } from './parallelLinks'
 
+export function axisLockConflict(next:Project,previous:Project){
+  const locked=new Map(previous.units.filter(u=>u.axisLocks?.some(Boolean)).map(u=>[u.id,u]))
+  for(const u of next.units){
+    const before=locked.get(u.id)
+    if(!before)continue
+    const axis=before.axisLocks!.findIndex((lock,i)=>lock&&Math.abs(u.at[i]-before.at[i])>1e-6)
+    if(axis!==-1)return 'У «'+pName(before)+'» заблокирована координата '+'XYZ'[axis]+'. Снимите фиксацию или выберите другое направление.'
+  }
+}
+
 export function applyConstraints(p:Project,previous?:Project){
+  const axisConflict=previous&&axisLockConflict(p,previous)
+  if(axisConflict)return axisConflict
   const walls=cadWalls(p.room)
   for(const u of p.units){
     const before=previous?.units.find(q=>q.id===u.id)
@@ -24,8 +36,9 @@ export function applyConstraints(p:Project,previous?:Project){
     const gap=Math.min(...unitBounds(u).corners.map(c=>wall.inward[0]*(c[0]-wall.a[0])+wall.inward[2]*(c[2]-wall.a[2])))
     if(Math.abs(gap-lock.gap)<.02)continue
     const at=u.at.map((v,i)=>v+(lock.gap-gap)*wall.inward[i]) as Vec
+    const lockedAxis=u.axisLocks?.some((lock,i)=>lock&&Math.abs(at[i]-u.at[i])>1e-6)
     const lockedPipe=p.pipes.some(l=>(l.start?.unit===u.id||l.end?.unit===u.id)&&p.layers.some(k=>k.id===l.layer&&k.locked))
-    if(u.locked||u.groupId||lockedPipe||unitBounds({...u,at}).corners.some(v=>!inRoom(p.room,v[0],v[2])))
+    if(u.locked||u.groupId||lockedAxis||lockedPipe||unitBounds({...u,at}).corners.some(v=>!inRoom(p.room,v[0],v[2])))
       return 'Конфликт фиксации у стены '+(lock.wall+1)+' · '+u.item.name+'. Снимите блокировку, группировку или привязку.'
     const moved=moveEquipment(p,[u.id],{id:u.id,at,angle:u.angle},false)
     p.units=moved.units;p.pipes=moved.pipes

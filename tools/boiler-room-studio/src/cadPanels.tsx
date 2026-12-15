@@ -5,7 +5,7 @@ import { type DimensionRef,type Project,type Unit,type Vec,dimensionPoint,distan
 import { IconButton,Modal,Num,Section,Select } from './ui'
 import { cadWalls,movementDistances,nearestWall,pointOnWall,resizedPosition } from './cadPlacement'
 import { captureAssembly,insertAssembly } from './assemblies'
-import { positionRow } from './cadConstraints'
+import { axisLockConflict, positionRow } from './cadConstraints'
 import { check,physicalFingerprint } from './validation'
 import { inRoom } from './model'
 import { dimensionText } from './dimensionGeometry'
@@ -91,17 +91,17 @@ export function PositionTools({u,p,commit,transform,selection}:{u:Unit;p:Project
     const start=targetWall.a,tangent=targetWall.tangent
     const along=Math.max(u.item.size[0]/2,Math.min(targetWall.length-u.item.size[0]/2,(u.at[0]-start[0])*tangent[0]+(u.at[2]-start[2])*tangent[2]))
     const next=pointOnWall(targetWall,along,u.at[1],u.item.size[2]/2)
-    if(unitBounds({...u,at:next}).corners.some(v=>!inRoom(p.room,v[0],v[2]))){
-      const angle=Math.atan2(targetWall.inward[0],targetWall.inward[2])*180/Math.PI
-      if(unitBounds({...u,at:next,angle}).corners.some(v=>!inRoom(p.room,v[0],v[2]))){setProblem('Габарит выходит за контур помещения');return}
-    }
     const q=fromEuler([0,Math.atan2(targetWall.inward[0],targetWall.inward[2])*180/Math.PI,0])
+    if(unitBounds({...u,at:next,angle:yaw(q),orientation:q}).corners.some(v=>!inRoom(p.room,v[0],v[2]))){setProblem('Габарит выходит за контур помещения');return}
     transform(u.id,next,yaw(q),q)
   }
   function applyRow(action:string){
     const connected=p.pipes.filter(l=>selected.some(u=>l.start?.unit===u.id||l.end?.unit===u.id))
     if(selected.some(u=>u.locked||u.wallLock)||connected.some(l=>p.layers.find(k=>k.id===l.layer)?.locked)){setProblem('Снимите блокировки и отступы с выделенных объектов');return}
-    review(positionRow(p,selected,u,action,Number(axis) as 0|2,gap))
+    const next=positionRow(p,selected,u,action,Number(axis) as 0|2,gap)
+    const conflict=axisLockConflict(next,p)
+    if(conflict){setProblem(conflict);return}
+    review(next)
   }
   function review(next:Project){
     const known=new Set(check(p,undefined,false).map(physicalFingerprint))
