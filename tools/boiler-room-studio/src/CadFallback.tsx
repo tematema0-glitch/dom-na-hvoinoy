@@ -7,7 +7,7 @@ import { ceilingAt,roofMesh } from './roomShape'
 import { CadDimensions,type CadOverlay,type DragPart } from './cadDimensions'
 import { type Workplane,add,cross,dot,freePipeEnds,intersectWorkplane,manualRoutePoint,mul,norm,routeTo,snapOnPlane,sub,workplane } from './routing'
 import { navigateProjection,snapDrag,type ScreenNavigation } from './cadGesture'
-import { portMatch } from './connections'
+import { draftPortMatch } from './connections'
 import { check } from './validation'
 import { isPortTaken } from './topology'
 import type { Pipe,PipeLink } from './model'
@@ -33,9 +33,9 @@ function projection(view:View,wallPlane:ReturnType<typeof workplane>){
   return {screen,ray,n}
 }
 
-export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selected,item,onPlace,onPick,onCancel,draft,plane,diameter,onRoute,onEditDimension,onDimensionShift,surfaceMeasure,measurement,zoom=1,center,onNavigate,onTransform,moveAxis}:{
+export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selected,item,onPlace,onPick,onCancel,draft,plane,diameter,onRoute,onEditDimension,onDimensionShift,surfaceMeasure,measurement,zoom=1,center,onNavigate,onTransform,moveAxis,freePlacement=false}:{
   p:Project;view:View;wall:number;options:SceneOptions;mode:Mode;step:number;snaps:CadSnaps;invalid:string[];selected:string[];item:Item|null;
-  onPlace:(u:Unit)=>void;onPick:(e:Pick)=>void;onCancel:()=>void;draft?:Pipe;plane:Workplane;diameter:number;
+  freePlacement?:boolean;onPlace:(u:Unit)=>void;onPick:(e:Pick)=>void;onCancel:()=>void;draft?:Pipe;plane:Workplane;diameter:number;
   onRoute:(next:Pipe,complete:boolean)=>void
   onEditDimension:(id:string)=>void;onDimensionShift:(id:string,part:DragPart,delta:Vec)=>void;surfaceMeasure:boolean;measurement:Vec[];zoom?:number;center?:Vec;onNavigate:(zoom:number,center:Vec)=>void;onTransform:(id:string,at:Vec,angle:number)=>void;moveAxis?:number
 }){
@@ -170,7 +170,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
   }
   function handlePosition(e:PointerEvent){
     const r=mouseRay(e)
-    if(template&&r)return surfacePlacement(p,template,r,e.altKey?0:step,undefined,e.altKey||!snaps.walls)
+    if(template&&r)return surfacePlacement(p,template,r,e.altKey?0:step,view==='wall'?wall:undefined,e.altKey||freePlacement)
   }
   function directionPick(e:PointerEvent){
     if(item){
@@ -270,7 +270,7 @@ export function CadFallback({p,view,wall,options,mode,step,snaps,invalid,selecte
       })}
       {!item&&(mode==='measure'||mode==='pipe'&&(!manual||plane.ports!==false))&&units.flatMap(u=>u.item.ports.map((pin,i)=>{
         const at=portAt(u,pin),[cx,cy]=screen(at),anchor=anchorFor(u,i)
-        const state=mode==='pipe'&&draft?portMatch(draft,pin,diameter).status:'direct'
+        const state=mode==='pipe'&&draft?draftPortMatch(p,draft,u.id,pin,diameter).status:'direct'
         const occupied=mode==='pipe'&&draft&&isPortTaken(p,anchor,draft.id)
         const color=occupied||state==='blocked'?'#9ca8b8':state==='direct'?'#138179':'#c77d24'
         return <circle key={u.id+'/'+i} cx={cx} cy={cy} r={Math.max(w,h)/146} fill={color} stroke="white" vectorEffect="non-scaling-stroke" onPointerUp={e=>{

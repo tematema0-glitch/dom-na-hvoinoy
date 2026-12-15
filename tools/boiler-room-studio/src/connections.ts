@@ -1,4 +1,4 @@
-import { type Pipe, type Port, pressSystem } from './model'
+import { type Pipe, type Port, type Project, pressSystem } from './model'
 
 export const connectionTypes = [
   'Пресс', 'Резьба внутренняя', 'Резьба наружная', 'Накидная гайка', 'Американка', 'Фланец',
@@ -29,6 +29,28 @@ export function threadNominal(pin:Port) {
   return [type,mate,rawSize].filter(Boolean).join(' ')
 }
 
+const services=new Set(['supply','return','cold','hot','gas','circ','drain','sewer'])
+
+/** A multifunction unit can connect distinct circuits. Its other ports don't
+ * establish the layer for a port with an explicit service. */
+export function portRouteLayer(p:Project,unit:string,pin:Port,fallback:string):string|undefined{
+  const open=(id:string|undefined)=>p.layers.find(l=>l.id===id&&!l.locked)?.id
+  if(pin.service&&(services.has(pin.service)||p.layers.some(l=>l.id===pin.service)))return open(pin.service)
+  const joined=p.pipes.find(l=>(l.start?.unit===unit||l.end?.unit===unit)&&open(l.layer))
+  return joined?.layer??open(fallback)??p.layers.find(l=>!l.locked)?.id
+}
+
+export function flowFromStartPort(pin:Port):Pipe['flow']{
+  return pin.flow==='in'?'reverse':pin.flow==='out'?'forward':undefined
+}
+
+export function draftPortMatch(p:Project,pipe:Pipe,unit:string,pin:Port,diameter:number):PortMatch{
+  if(pipe.points.length)return portMatch(pipe,pin,diameter)
+  const layer=portRouteLayer(p,unit,pin,pipe.layer)
+  return layer?portMatch({...pipe,layer},pin,diameter):
+    {status:'blocked',reason:'Разблокируйте или добавьте слой назначения патрубка.'}
+}
+
 export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
   if(pin.function==='service')return {status:'blocked',reason:'Сервисное отверстие не предназначено для подключения трубы'}
   if (pin.status === 'unused' || pin.status === 'reserve') {
@@ -38,7 +60,7 @@ export function portMatch(pipe:Pipe, pin:Port, diameter:number):PortMatch {
   const type = generic(pin.type)
   const joint = generic(pipe.joint)
   const series = pin.connectionSystem || pin.system
-  if (pin.service && ['supply','return','cold','hot','gas','circ','drain','sewer'].includes(pin.service) && pin.service !== pipe.layer) {
+  if (pin.service && services.has(pin.service) && pin.service !== pipe.layer) {
     return {status:'blocked', reason:'Назначение патрубка отличается от системы трассы. Проверьте слой и назначение'}
   }
   if (type.includes('резь')) {

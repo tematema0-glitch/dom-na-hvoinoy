@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {newProject, makeSmartPipe, makeUnit, anchorFor, port, type Vec} from '../src/model'
-import {portMatch, threadNominal} from '../src/connections'
+import {draftPortMatch, flowFromStartPort, portMatch, portRouteLayer, threadNominal} from '../src/connections'
 import {planNetwork, verifiedFits} from '../src/engineering'
 import {inoxFittingCount, inoxMatch, inoxPipe, inoxPipeRows, inoxSystem} from '../src/valtecInox'
 import {buildTopology,unitPortId} from '../src/topology'
@@ -166,4 +166,24 @@ test('Семейства · крестовина сохраняет 4 порта
   const xs=result.ports.filter(q=>q.id?.startsWith('flow-')).map(q=>q.at[0])
   assert.equal(xs.length,14)
   assert.ok(xs.slice(1).every((x,i)=>x-xs[i]===150))
+})
+
+
+test('Новый порт с собственным назначением не наследует слой другого контура прибора',()=>{
+  const p=newProject(),u=makeUnit('pump',[1200,800,600])
+  const feed={...line([[1200,900,600],[2900,900,600]]),start:anchorFor(u,0)}
+  p.units=[u];p.pipes=[feed]
+  const pin={...u.item.ports[1],service:'return',flow:'in' as const}
+  assert.equal(flowFromStartPort(pin),'reverse')
+  assert.equal(flowFromStartPort({...pin,flow:'out'}),'forward')
+  assert.equal(flowFromStartPort({...pin,flow:'both'}),undefined)
+  assert.equal(portRouteLayer(p,u.id,pin,'supply'),'return')
+  const coupling={...pin,type:'Резьба внутренняя',thread:'1'}
+  assert.equal(draftPortMatch(p,makeSmartPipe('supply'),u.id,coupling,28).status,'adapter')
+  assert.equal(draftPortMatch(p,feed,u.id,coupling,28).status,'blocked')
+  assert.equal(portRouteLayer(p,u.id,{...pin,service:undefined},'return'),'supply')
+  const returnLayer=p.layers.find(l=>l.id==='return')!
+  returnLayer.locked=true
+  assert.equal(portRouteLayer(p,u.id,pin,'supply'),undefined)
+  assert.equal(portMatch(feed,pin,28).status,'blocked')
 })

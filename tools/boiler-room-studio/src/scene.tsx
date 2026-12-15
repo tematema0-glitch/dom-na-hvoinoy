@@ -10,7 +10,7 @@ import { add, approach, between, defaultPlane, freePipeEnds, intersectWorkplane,
 import { planNetwork } from './engineering'
 import { check } from './validation'
 import { draftParallels } from './parallelLinks'
-import { portMatch } from './connections'
+import { draftPortMatch } from './connections'
 import { isPortTaken } from './topology'
 import { type Item, dimensionPoint } from './model'
 import { getCadCamera, setCadCamera } from './cadCamera'
@@ -27,7 +27,7 @@ export type Pick = { id?:string; part?:string; at?:Vec; anchor?:Anchor; branch?:
 export type SceneApi = { place:(item:Item|null)=>void; png:()=>Promise<Blob>; frame:()=>void; zoom:(factor:number)=>void; focus:(at:Vec,extent?:number)=>void }
 type Props=PlacementEvents & {
   onView?:(view:View)=>void; moveAxis?:number; rotation?:{pivot:Vec;space:'world'|'local';step:number}; onRotationAngle?:(axis:string,angle:number)=>void; cameraRevision?:number; onDimension?:(id:string)=>void; onDimensionShift?:(id:string,part:DragPart,delta:Vec)=>void; suspended?:boolean; p:Project; selected:string[]; selectedPart?:string; options:SceneOptions & {renderStyle?:RenderStyle}; mode:Mode; view:View; wall:number; draft?:Pipe; step:number; dark:boolean; fine:boolean;
-  plane?:Workplane; snaps:CadSnaps; drawDiameter?:number; invalid:string[]; measurement:Vec[]; surfaceMeasure?:boolean; onPick:(p:Pick)=>void;
+  plane?:Workplane; freePlacement?:boolean; snaps:CadSnaps; drawDiameter?:number; invalid:string[]; measurement:Vec[]; surfaceMeasure?:boolean; onPick:(p:Pick)=>void;
   onRoute?:(pipe:Pipe,complete:boolean)=>void; onTransform:(id:string,at:Vec,angle:number,orientation?:Orientation)=>void;
   onTransformPreview?:(id:string,at:Vec,angle:number,orientation?:Orientation)=>boolean; onApi:(api:SceneApi)=>void; onError:(s:string)=>void
 }
@@ -303,7 +303,7 @@ export function Scene(props:Props){
           if(route&&draft){
             const pin=anchored(p,candidate)
             if(!pin)continue
-            const match=portMatch(draft,pin.pin,ref.current.drawDiameter??draft.diameter)
+            const match=draftPortMatch(p,draft,pin.u.id,pin.pin,ref.current.drawDiameter??draft.diameter)
             if(match.status==='blocked'||isPortTaken(p,candidate,draft.id))score+=radius*2
             else if(match.status!=='direct')score+=radius*.25
           }
@@ -690,7 +690,7 @@ export function Scene(props:Props){
       const anchor=group.userData.anchor as Anchor
       const pin=anchored(p,anchor),mesh=group.children[0]
       if(!pin||!(mesh instanceof T.Mesh)||!(mesh.material instanceof T.MeshBasicMaterial))continue
-      const match=portMatch(draft,pin.pin,drawDiameter??draft.diameter)
+      const match=draftPortMatch(p,draft,pin.u.id,pin.pin,drawDiameter??draft.diameter)
       const occupied=isPortTaken(p,anchor,draft.id)
       mesh.material.color.set(occupied||match.status==='blocked'?'#9ca8b8':match.status==='direct'?'#138179':'#c77d24')
     }

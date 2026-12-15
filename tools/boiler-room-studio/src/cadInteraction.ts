@@ -20,7 +20,7 @@ export type PlacementEvents = {
 
 type PlacementState = PlacementEvents & {
   p: Project
-  moveAxis?: number; snaps:CadSnaps; plane?:Workplane; mode: Mode; view: View; wall: number; options: SceneOptions; step: number; selected: string[]
+  moveAxis?: number; freePlacement?:boolean; snaps:CadSnaps; plane?:Workplane; mode: Mode; view: View; wall: number; options: SceneOptions; step: number; selected: string[]
 }
 
 type Input = {
@@ -217,7 +217,7 @@ export function installPlacement(input:Input) {
         }
       }
     }
-    const free=face==='floor'||face==='auto'&&(!snaps.walls||q.noSnap)
+    const free=face==='floor'||face==='auto'&&(props().freePlacement===true||q.noSnap)
     const surface=adding?surfacePlacement(p,free?{...source,at:[0,0,0]}:source,ray,step,view==='wall'?wall:undefined,free,face==='ceiling'):
       gesture&&moveExisting(source,gesture,ray,step,q.noSnap)
     if(surface){

@@ -7,7 +7,7 @@ import { defaultSnaps, snapLabels, type CadSnaps } from './cadPlacement'
 import { applyConstraints, axisLockConflict, selectionFor } from './cadConstraints'
 import { type Unit,anchorFor,portAt } from './model'
 import { inlineFromItem } from './routeEdits'
-import { portMatch } from './connections'
+import { flowFromStartPort, portMatch, portRouteLayer } from './connections'
 import { proposeRoute } from './routeOptions'
 import { draftParallels } from './parallelLinks'
 import { CadFallback } from './CadFallback'
@@ -365,6 +365,14 @@ export default function App(){
     if(target&&terminal&&[0,1].includes(terminal.fraction)&&!freePipeEnds(p,next.id).some(e=>e.branch.pipe===terminal.pipe&&e.branch.segment===terminal.segment&&e.branch.fraction===terminal.fraction))
       return notice('Торец занят или закрыт.')
 
+    if(!draft?.points.length&&next.start){
+      const source=anchored(p,next.start)
+      if(source){
+        const layer=portRouteLayer(p,source.u.id,source.pin,next.layer)
+        if(!layer)return notice('Разблокируйте или добавьте слой назначения патрубка.')
+        next={...next,layer,flow:next.flow??flowFromStartPort(source.pin)}
+      }
+    }
     for(const [a,i] of [[next.start,0],[next.end,next.points.length-2]] as const){
       if(!a)continue
       if(isPortTaken(p,a,next.id))return notice('Патрубок уже занят. Используйте ответвление на трубе.')
@@ -430,9 +438,9 @@ export default function App(){
     const anchor=anchorFor(unit,index)
     if(isPortTaken(project,anchor))return notice('Патрубок уже занят.')
     const pin=unit.item.ports[index]
-    const joined=project.pipes.find(l=>[l.start?.unit,l.end?.unit].includes(unit.id))
-    const layer=joined?.layer??pin.service??freshPipe().layer
-    const pipe=makeSmartPipe(project.layers.some(l=>l.id===layer&&!l.locked)?layer:freshPipe().layer,pin.diameter,pin.connectionSystem??inoxSystem)
+    const layer=portRouteLayer(project,unit.id,pin,freshPipe().layer)
+    if(!layer)return notice('Разблокируйте или добавьте слой назначения патрубка.')
+    const pipe={...makeSmartPipe(layer,pin.diameter,pin.connectionSystem??inoxSystem),flow:flowFromStartPort(pin)}
     const match=portMatch(pipe,pin,pin.diameter)
     if(match.status==='blocked'||match.status==='unknown')return notice(match.reason)
     if(!focus('pipe'))return
@@ -636,9 +644,9 @@ export default function App(){
         {left&&!compact&&!options.presentation&&<CatalogPanel resize={<PanelResize side="left" width={panelWidth.left} resize={resizePanel}/>} p={p} library={s.library} onAdd={add} onLibrary={()=>setPanel('library')} close={()=>setLeft(false)} tab={tab} setTab={setTab} commit={s.commit}/>}
         <main className={'viewport '+(mode==='pipe'||mode==='measure'?'precision':'')}>
           <Scene p={preview} moveAxis={moveAxis} rotation={mode==='rotate'?rotation:undefined} cameraRevision={s.remoteGeneration} onRotationAngle={(axis,angle)=>setRotationReadout({axis,angle})} suspended={!!sceneError} onDimension={editDimension} onDimensionShift={shiftDimension} onPlace={onPlace} onView={setView} selected={selection} selectedPart={partId} options={cameraOptions} mode={mode} view={view} wall={wall}
-            draft={draft} plane={activePlane} snaps={activeSnaps} drawDiameter={diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
+            draft={draft} plane={activePlane} freePlacement={freeMovement} snaps={activeSnaps} drawDiameter={diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
             onPick={onPick} onRoute={acceptRoute} onTransform={transform} onTransformPreview={previewMove} onApi={s=>api.current=s} onError={setSceneError}/>
-          {sceneError&&<CadFallback p={preview} wall={wall} moveAxis={moveAxis} invalid={invalid} onTransform={transform} onNavigate={(z,c)=>{setFallbackZoom(z);setFallbackCenter(c)}} zoom={fallbackZoom} center={fallbackCenter} view={view} options={cameraOptions} mode={mode} snaps={activeSnaps} step={activeStep} selected={selection} item={fallbackItem}
+          {sceneError&&<CadFallback p={preview} wall={wall} moveAxis={moveAxis} invalid={invalid} onTransform={transform} onNavigate={(z,c)=>{setFallbackZoom(z);setFallbackCenter(c)}} zoom={fallbackZoom} center={fallbackCenter} view={view} options={cameraOptions} mode={mode} freePlacement={freeMovement} snaps={activeSnaps} step={activeStep} selected={selection} item={fallbackItem}
             onEditDimension={editDimension} onDimensionShift={shiftDimension} surfaceMeasure={surfaceMeasure} measurement={measure} onPlace={onPlace} onPick={onPick} onCancel={()=>setFallbackItem(null)} draft={draft} plane={activePlane} diameter={diameter} onRoute={acceptRoute}/>}
           <div className="view-head">
             <div className="view-caption"><div><Box size={16}/><strong>Монтажное пространство</strong></div><span>{roomText}</span></div>
