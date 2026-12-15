@@ -93,3 +93,28 @@ test('Выбор на схеме соответствует модели, пер
   assert.ok(restored.markup.includes('data-x="105" data-y="155"'))
   assert.equal(JSON.stringify([p.units,p.pipes]),positions)
 })
+
+
+test('Ведомость выводов различает один артикул, две отметки, достоверность и плоское уплотнение',()=>{
+  const p=newProject()
+  const one=makeUnit('pump',[600,1011.75,150]),two=makeUnit('pump',[1800,1333.25,150],180)
+  for(const u of [one,two]){
+    u.item.sku='ML66831.36WIMRU';u.item.verified=true
+    u.item.ports=u.item.ports.slice(0,1)
+    Object.assign(u.item.ports[0],{at:[0,0,0],type:'Резьба наружная',thread:'1 1/2',seal:'flat',
+      evidence:{position:{grade:'C',label:'Контрольная приблизительная отметка'}}})
+  }
+  two.item.ports[0].status='reserve'
+  two.item.ports[0].threadStandard='G'
+  p.units.push(one,two)
+  const sheet=sheets(p).find(s=>s.id==='ports-0')!
+  for(const paper of ['A3','A4'] as const){
+    const doc=svg(p,sheet,20,paper)
+    for(const msg of ['Плоское уплотнение','Стандарт не указан','Резерв','Резьба наружная · G 1 1/2','C · расчёт','Черновик. Не для монтажа'])assert.ok(doc.includes(msg),msg)
+    assert.match(doc,/>1(?:\s)?012</)
+    assert.doesNotMatch(doc,/1011[.,]75/)
+  }
+  const table=projectTables(p)[2]
+  assert.deepEqual(table.cells.slice(1).map(r=>[r[0],r[5],r[10],r[18],r[21],r[22]]),
+    [[1,1011.75,'1 1/2','C','Плоское уплотнение','Рабочий'],[2,1333.25,'G 1 1/2','C','Плоское уплотнение','Резерв']])
+})

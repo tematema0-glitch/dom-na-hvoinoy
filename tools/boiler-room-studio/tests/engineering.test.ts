@@ -5,7 +5,7 @@ import {draftPortMatch, flowFromStartPort, portMatch, portRouteLayer, threadNomi
 import {planNetwork, verifiedFits} from '../src/engineering'
 import {inoxFittingCount, inoxMatch, inoxPipe, inoxPipeRows, inoxSystem} from '../src/valtecInox'
 import {buildTopology,unitPortId} from '../src/topology'
-import {cutRows, cutStock, rows, type CutRow} from '../src/takeoff'
+import {cutCSV, cutRows, cutStock, rows, type CutRow} from '../src/takeoff'
 import {check} from '../src/validation'
 import {commitConfig,defaultConfig} from '../src/equipment'
 
@@ -82,7 +82,8 @@ test('Подбор ответной резьбы по полу и размеру
 })
 function socket(){
   const p=newProject(),u=makeUnit('boiler',[400,900,500])
-  u.item.ports=[{...port('Подача',[0,0,0],28,[1,0,0],'Пресс'),id:'out',insertion:20,connectionSystem:inoxSystem}]
+  u.item.ports=[{...port('Подача',[0,0,0],28,[1,0,0],'Пресс'),id:'out',insertion:20,connectionSystem:inoxSystem,
+    evidence:{position:{grade:'A',label:'Синтетический контрольный торец'},direction:{grade:'A',label:'Синтетический контрольный вектор'}}}]
   const pipe=line([[400,900,500],[1400,900,500]])
   pipe.start=anchorFor(u,0)
   p.units=[u];p.pipes=[pipe]
@@ -186,4 +187,32 @@ test('Новый порт с собственным назначением не 
   returnLayer.locked=true
   assert.equal(portRouteLayer(p,u.id,pin,'supply'),undefined)
   assert.equal(portMatch(feed,pin,28).status,'blocked')
+})
+
+
+test('Численная посадка не разрешает раскрой по приблизительной отметке оборудования',()=>{
+  const {p,u,pipe,pin}=socket()
+  pipe.label='Приблизительный торец'
+  pin.evidence!.position!.grade='C'
+  const b=socket()
+  b.u.at[1]+=800
+  b.pipe.points=b.pipe.points.map(([x,y,z])=>[x,y+800,z])
+  b.pipe.label='Контрольный торец'
+  p.units.push(b.u);p.pipes.push(b.pipe)
+  const rows=cutRows(p)
+  assert.deepEqual(rows.map(r=>[r.clear,r.cut,r.eligible]),[[1000,undefined,false],[1000,1020,true]])
+  assert.equal(rows[0].status,'До обмера патрубка')
+  const plan=cutStock(rows,28,4000,1,[],0,0)
+  assert.deepEqual(plan.ignored.map(r=>r.id),[rows[0].id])
+  assert.deepEqual(plan.bars.flatMap(b=>b.cuts),[rows[1].id])
+  const csv=cutCSV(p).split('\r\n')
+  assert.match(csv[1],/"1000";""/)
+  assert.match(csv[2],/"1000";"1020"/)
+  pin.evidence!.position!.grade='B'
+  assert.equal(cutRows(p)[0].eligible,true)
+  pin.evidence!.direction!.grade='D'
+  assert.equal(cutRows(p)[0].eligible,false)
+  pin.evidence!.direction!.grade='A'
+  delete pin.evidence!.position
+  assert.equal(cutRows(p)[0].eligible,false)
 })

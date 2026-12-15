@@ -1,3 +1,4 @@
+import { portThread, portUsage } from './portEvidence'
 import { unitOrientation } from './orientation'
 import { strToU8, zipSync } from 'fflate'
 import { type Project, pName, portAt, portVector, round } from './model'
@@ -56,12 +57,12 @@ export function projectTables(p: Project): Table[] {
       ['Поз.','Наименование','Производитель','Модель','Артикул','Ширина, мм','Высота, мм','Глубина, мм','X, мм','Y от пола, мм','Z, мм','Азимут, °','Qx','Qy','Qz','Qw'],
       ...p.units.map((u,i) => [i+1,pName(u),u.item.maker,u.item.model,u.item.sku,...u.item.size,...u.at.map(round),u.angle,...unitOrientation(u).map(n=>Number(n.toFixed(7)))])
     ] },
-    { name: 'Выводы', widths: [9,38,27,17,14,14,14,14,14,25,25,14,14,17,14,10,10,10,12,30,44], cells: [
+    { name: 'Выводы', widths: [9,38,27,17,14,14,14,14,14,25,25,14,14,17,14,10,10,10,12,30,44,20,18], cells: [
       ['Поз.','Оборудование','Патрубок','Система','X, мм','Y от пола, мм','Z, мм','Ø соединения CAD, мм','DN','Соединение','Резьба',
-        'Наружный Ø резьбы','Ø прохода','Вылет, мм','Посадка, мм','dX','dY','dZ','Оценка XYZ','Использование','Источник координат'],
+        'Наружный Ø резьбы','Ø прохода','Вылет, мм','Посадка, мм','dX','dY','dZ','Оценка XYZ','Использование','Источник координат','Уплотнение','Статус патрубка'],
       ...p.units.flatMap((u,i) => u.item.ports.map(port => [i+1,pName(u),port.name,port.system??port.service,...portAt(u,port).map(round),port.diameter,port.dn,port.type,
-        [port.threadStandard,port.thread].filter(Boolean).join(' '),port.threadOutside,port.bore,port.projection,port.insertion,
-        ...portVector(u,port).map(n=>Number(n.toFixed(7))),port.evidence?.position?.grade??'Unknown',port.function==='service'?'Сервисное отверстие':'Трубопровод',port.evidence?.position?.url]))
+        portThread(port),port.threadOutside,port.bore,port.projection,port.insertion,
+        ...portVector(u,port).map(n=>Number(n.toFixed(7))),port.evidence?.position?.grade??'Unknown',port.function==='service'?'Сервисное отверстие':'Трубопровод',port.evidence?.position?.url,port.seal==='flat'?'Плоское уплотнение':undefined,portUsage(port)[1]??'Рабочий']))
     ] },
     { name: 'Заготовки', widths: [12,25,23,11,16,16,28,28,13,34], cells: [
       ['№','Трасса','Система','Ø, мм','В свету, мм','Нарезка, мм','Начало','Конец','Количество','Проверка'],

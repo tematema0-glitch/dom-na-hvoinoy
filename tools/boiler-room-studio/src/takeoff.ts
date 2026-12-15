@@ -1,8 +1,13 @@
 import { standardPress } from './connections'
+import { requiresPortSurvey } from './portEvidence'
 import { isInox, inoxPipe, pipeWall } from './valtecInox'
 import { loopRows, packCoils, pipeKey } from './floorSchedule'
-import { diametersFor, type Item, type Project, distance, fmt, round } from './model'
+import { anchored, diametersFor, type Item, type Pipe, type Project, distance, fmt, round } from './model'
 import { type Span, fittingTakeoffKey, planNetwork, pipeSystem } from './engineering'
+function terminalSurvey(p:Project,pipe:Pipe){
+  const start=anchored(p,pipe.start),end=anchored(p,pipe.end)
+  return {start:!!start&&requiresPortSurvey(start.pin),end:!!end&&requiresPortSurvey(end.pin)}
+}
 export type Row={id:string;name:string;category:string;maker:string;model:string;sku:string;unit:string;qty:number;cost:number;price:number;url:string;supplier?:string;costSet:boolean;provisional?:boolean}
 export function rows(p:Project,network=planNetwork(p)){
   const list=new Map<string,Row>()
@@ -25,11 +30,12 @@ export function rows(p:Project,network=planNetwork(p)){
   for(const route of network.routes.values()){
     const l=route.pipe,m=1+p.reserve/100
     const invalid=network.issues.some(w=>w.id===l.id&&w.kind!=='open')
+    const survey=terminalSurvey(p,l)
     for(const s of route.spans){
       const t=s.diameter,key=['pipe',l.material,l.maker,l.series,t,l.price].join('|')
       const stock=isInox(l)?inoxPipe(t):undefined,wall=pipeWall(l,t)
       const id=(l.smart&&l.system?key+'|'+l.system:key)+(wall?'|'+wall:'')
-      add({id,name:`Труба · ${l.material} Ø${t}${wall?' × '+fmt(wall):''}`,category:'Трубопроводы',maker:stock?'VALTEC':l.maker,sku:stock?.sku,model:pipeSystem(l),unit:'м',qty:s.stockLength/1000*m,cost:l.price,provisional:invalid||s.cutLength===undefined})
+      add({id,name:`Труба · ${l.material} Ø${t}${wall?' × '+fmt(wall):''}`,category:'Трубопроводы',maker:stock?'VALTEC':l.maker,sku:stock?.sku,model:pipeSystem(l),unit:'м',qty:s.stockLength/1000*m,cost:l.price,provisional:invalid||s.cutLength===undefined||s.segment===0&&survey.start||s.segment===route.points.length-2&&survey.end})
       if(l.insulation>0)add({id:`ins-${t}-${l.insulation}`,name:`Теплоизоляция Ø${t} × ${l.insulation}`,category:'Расходные материалы',unit:'м',qty:s.length/1000*m,cost:0})
     }
   }
@@ -88,15 +94,19 @@ export function cutRows(p:Project,network=planNetwork(p)){
       }else blanks.push({...part,last:part.segment})
     }
     const invalid=network.issues.find(w=>w.id===r.pipe.id&&w.kind!=='open'&&w.kind!=='clearance')
+    const uncertainty=terminalSurvey(p,r.pipe)
     for(const [i,s] of blanks.entries()){
       const from=fit(r.pipe.id,s.segment,s.a), to=fit(r.pipe.id,s.last,s.b)
       const inox=isInox(r.pipe),stock=inox?inoxPipe(s.diameter):undefined
       const minStraight=Math.max(s.minGap??0,from?.spec?.minStraight??0,to?.spec?.minStraight??0,stock&&from&&to?stock.gap??0:0)
       const wrongSize=inox?!stock:standardPress(r.pipe)&&!diametersFor(p).includes(s.diameter)
       const tooShort=s.length+.0001<Math.max(5,minStraight)
-      const confirmed=s.cutLength!==undefined
+      // Every blank on a terminal segment depends on that segment's axis,
+      // including pieces on either side of an inline fitting on that axis.
+      const survey=s.segment===0&&uncertainty.start||s.last===r.points.length-2&&uncertainty.end
+      const confirmed=s.cutLength!==undefined&&!survey
       const status=wrongSize?'Вне активной пресс-системы':tooShort?minStraight&&s.length<minStraight?'Меньше минимума изделия':'Короткий зазор. Проверьте геометрию':
-        invalid?'Проверить трассу · '+invalid.text:confirmed?'Размеры заданы':'Уточнить фитинги / посадки'
+        survey?'До обмера патрубка':invalid?'Проверить трассу · '+invalid.text:confirmed?'Размеры заданы':'Уточнить фитинги / посадки'
       const row:CutRow={id:(routeIndex+1)+'.'+(i+1),route:name,routeId:r.pipe.id,diameter:s.diameter,clear:round(s.length),cut:confirmed?round(s.cutLength!):undefined,
         material:r.pipe.material,maker:stock?'VALTEC':r.pipe.maker,series:stock?'VTi.900.304':r.pipe.series,wall:pipeWall(r.pipe,s.diameter),stock:stock?.stock,type:pipeSystem(r.pipe),
         from:from?.name??(distance(s.a,r.points[0])<.1&&r.pipe.start?'Патрубок':'Ось / свободный торец'),
@@ -129,7 +139,7 @@ export function placedMounts(p:Project,network=planNetwork(p)){
 const table=(header:string[],lines:(string|number)[][])=>'\uFEFF'+[header,...lines].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n')
 export function cutCSV(p:Project){
   return table(['Отрезок','Трасса','Наружный диаметр, мм','Между торцами, мм','Монтажная длина, мм','Начало','Конец','Количество','Система','Мин. прямой, мм','Статус','Материал','Производитель','Серия','Стенка, мм','Соединение'],
-    cutRows(p).map(r=>[r.id,r.route,r.diameter,r.clear,r.cut??'',r.from,r.to,r.qty,r.system,r.minimum??'',r.status,r.material??'',r.maker??'',r.series??'',r.wall??'',r.type??'']))
+    cutRows(p).map(r=>[r.id,r.route,r.diameter,r.clear,r.eligible?r.cut??'':'',r.from,r.to,r.qty,r.system,r.minimum??'',r.status,r.material??'',r.maker??'',r.series??'',r.wall??'',r.type??'']))
 }
 export {table as makeCsv}
 

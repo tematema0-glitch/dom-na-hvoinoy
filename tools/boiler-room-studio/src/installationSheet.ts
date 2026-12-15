@@ -4,6 +4,7 @@ import { type Point, type Project, type Vec, distance, fmt, outline, pName, port
 import { fittingLines, planNetwork } from './engineering'
 import { placedMounts } from './takeoff'
 import { type Paper, type Sheet, bodyFootprint, clipFootprint, isRegister, sheetSize, sheets, viewGeometry } from './drawingGeometry'
+import { isMeasuredGrade, portConnectionLines, portUsage, positionGrade } from './portEvidence'
 import { wallProfile } from './roomShape'
 import { safeColor, xml } from './schematic'
 
@@ -40,7 +41,7 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
     `<circle cx="${a[0]}" cy="${a[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}"/>`)
   const tick=([x,y]:Point)=>line([x-1,y+1],[x+1,y-1],blue,.35)
   const layer=(name:string)=>body.push(`</g><g data-layer="${name}">`)
-  const provisional=p.units.some(u=>!u.item.verified)||network.fittings.some(f=>f.provisional)||network.issues.length>0
+  const provisional=p.units.some(u=>!u.item.verified||u.item.ports.some(pt=>!isMeasuredGrade(positionGrade(pt))))||network.fittings.some(f=>f.provisional)||network.issues.length>0
   const date=new Date(p.updated).toLocaleDateString('ru-RU')
   const labels:string[]=[]
   const positions:{x:number;y:number;r:number}[]=[]
@@ -75,13 +76,19 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
   function register(){
     const isPorts=sheet.id.startsWith('ports-')
     const page=Number(sheet.id.split('-')[1])
-    const columns=isPorts?['Поз.','Оборудование','Патрубок','X','Y от пола','Z','Ø','DN','Соединение']:
+    const columns=isPorts?['Поз.','Оборудование','Патрубок','X','Y','Z','Ø CAD/DN','XYZ','Назначение','Соединение']:
       ['Поз.','Оборудование','Марка / модель','Ш × В × Г','X','Y от пола','Z','Геометрия']
-    const stops=isPorts?[0,.055,.28,.46,.54,.63,.71,.76,.81,1]:[0,.055,.295,.49,.65,.73,.82,.89,1]
-    const entries=isPorts?p.units.flatMap((u,i)=>u.item.ports.map(pt=>[
-      String(i+1),pName(u),pt.name,...portAt(u,pt).map(fmt),fmt(pt.diameter),pt.dn?fmt(pt.dn):'—',
-      [pt.type,pt.thread].filter(Boolean).join(' ')||'—'
-    ])):p.units.map((u,i)=>[
+    const stops=isPorts?[0,.045,.165,.32,.382,.444,.506,.588,.67,.762,1]:[0,.055,.295,.49,.65,.73,.82,.89,1]
+    const grades={A:'A · подтвержд.',B:'B · сверено',C:'C · расчёт',D:'D · эскиз',Unknown:'Нет данных'}
+    const entries:(string|string[])[][]=isPorts?p.units.flatMap((u,i)=>u.item.ports.map(pt=>{
+      const grade=positionGrade(pt)
+      const coordinates=portAt(u,pt)
+      return [
+        String(i+1),pName(u),pt.name,...coordinates.map(n=>fmt(isMeasuredGrade(grade)?n:Math.round(n))),
+        [fmt(pt.diameter),pt.dn?fmt(pt.dn):'—'].join(' / '),
+        grades[grade],portUsage(pt),portConnectionLines(pt)
+      ]
+    })):p.units.map((u,i)=>[
       String(i+1),pName(u),[u.item.maker,u.item.model].filter(Boolean).join(' ')||'—',
       u.item.size.map(fmt).join(' × '),...u.at.map(fmt),u.item.verified?'Проверена':'Уточнить'
     ])
@@ -94,12 +101,28 @@ export function svg(p:Project,sheet:Sheet,requested:number,paper:Paper='A4',netw
       row.forEach((val,j)=>{
         const x=15+stops[j]*available
         const width=available*(stops[j+1]-stops[j])-3
-        text(x+1.5,y+step/2+size*.32,truncate(val,Math.floor(width/(size*.65))),size,i?ink:'#ffffff')
+        if(Array.isArray(val)){
+          // The connection and status are separate lines. Never truncate the
+          // flat-seal / unknown-standard warning even on the narrow A4 page.
+          const rowSize=Math.min(size,step/(val.length+1)*1.22)
+          val.forEach((value,k)=>{
+            const fit=Math.min(rowSize,width/Math.max(1,value.length*.59))
+            text(x+1.4,y+step/2+(k-(val.length-1)/2)*rowSize*1.03+fit*.3,value,fit,i?ink:'#ffffff')
+          })
+        }else{
+          const key=isPorts&&j>=3&&j<=7
+          const fit=key?Math.min(size,width/Math.max(1,val.length*.61)):size
+          text(x+1.5,y+step/2+fit*.32,key?val:truncate(val,Math.floor(width/(fit*.64))),fit,i?ink:'#ffffff')
+        }
       })
     })
     const bottom=35+tableRows.length*step
     line([15,bottom],[w-15,bottom],pale)
     text(15,bottom+5,'Координаты в проекте · X, Z в плане · Y от чистого пола · все линейные размеры в мм',3,muted)
+    if(isPorts){
+      text(15,bottom+10,'XYZ: A/B — по документу или замеру. C/D и «Нет данных» — до обмера; значения для компоновки.',2.9,muted)
+      text(15,bottom+14,'Ø CAD — размер соединения в модели. Это не наружный диаметр резьбы и не подтверждение монтажной посадки.',2.9,muted)
+    }
   }
 
   function drawRoom(){
