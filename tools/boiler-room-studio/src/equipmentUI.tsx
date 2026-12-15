@@ -1,3 +1,4 @@
+import { collectorReference, vr116Passport } from './collectorReference'
 import { connectionTypes } from './connections'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Check, PencilRuler, Plus, Save, Trash2 } from 'lucide-react'
@@ -21,6 +22,19 @@ function EvidenceList({entries}:{entries:Evidence[]}){
     {e.url&&/^https:\/\//i.test(e.url)&&<> · <a href={e.url} target="_blank" rel="noreferrer">{e.document??'Источник'}</a></>}
     {[e.revision,e.article,e.page&&'с. '+e.page,e.checked,e.note].filter(Boolean).map((text,k)=><span key={k}> · {text}</span>)}
   </li>)}</ul>
+}
+function CollectorReference({id,circuits}:{id:string;circuits:number}){
+  const rows=collectorReference(id,circuits)
+  if(!rows)return null
+  return <details className="detail"><summary>Сверить коллектор ViEiR · артикул не подтверждён</summary>
+    <p>Справка для {circuits} контуров. Не меняет модель, патрубки и ведомость нарезки.</p>
+    <ul>{rows.map(row=><li key={row.sku}><a href={row.url} target="_blank" rel="noreferrer">{row.sku}</a>{' · '}
+      {row.series==='116'?<>с кранами, A {row.a} мм по паспорту</>:row.series==='121'?<>без кранов, G 1″ × 3/4″; размеров A/B/C в карточке нет</>:<>с кранами, воздухоотводчик и слив встроены; A {row.a} мм по карточке</>}
+    </li>)}</ul>
+    <p><a href={vr116Passport} target="_blank" rel="noreferrer">Чертёж VR116</a>: A замеряют с кранами и концевым узлом по размерной линии, B — между осями гребёнок (210–260 мм), C — между соседними выходами (50 мм). У VR123 в карточке те же A/B/C, поэтому одной длины для различения двух серий мало.</p>
+    <p>У VR116 выходы под евроконус 3/4″ с наружной резьбой. PEX-a 20×2 мм — размер трубы, не резьбы. Торцы и посадку по этим данным не определить.</p>
+    <p>Для сверки нужен артикул на этикетке или в накладной. Если его нет, сфотографируйте группу спереди целиком, оба торца и маркировку; замерьте общую ширину с арматурой и длину самой гребёнки отдельно.</p>
+  </details>
 }
 export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab='body'}:{
   p:Project;u:Unit;initialTab?:'body'|'ports';library:Item[];close:()=>void;apply:(i:Item,rows:ReplacementRow[])=>void;save:(i:Item)=>void;notice:(s:string)=>void
@@ -90,6 +104,7 @@ export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab=
           {item.sizeProfiles&&!item.activeSizeProfile&&<p>Индивидуальные габариты экземпляра.</p>}
           <EvidenceList entries={item.evidence}/>
         </details>}
+        <CollectorReference id={item.id} circuits={config.circuits}/>
         <p className="hint">Габарит корпуса · {prepared.size.map(fmt).join(' × ')} мм</p>
         {prepared.ports.some(pin=>pin.evidence)&&<p className="hint">Габарит модели с патрубками · {equipmentEnvelope(prepared).map(fmt).join(' × ')} мм</p>}
         <label className="subtle file-field full spaced"><PencilRuler size={16}/> {item.drawing?'Заменить габаритный чертёж':'Приложить габаритный чертёж'}<input type="file" accept="image/*,application/pdf" onChange={async e=>{const f=e.target.files?.[0];if(f){const data=await fileData(f);update(i=>i.drawing=data)}}}/></label>
@@ -137,6 +152,7 @@ export function EquipmentDialog({p,u,library,close,apply,save,notice,initialTab=
       </div>
     </div>}
     {tab==='ports'&&<>
+      <CollectorReference id={item.id} circuits={config.circuits}/>
       <div className="port-visual">
         <div className="port-view-actions">
           <Select label="Грань" value={face} options={Object.entries(faces).map(([value,label])=>({value,label}))} onChange={v=>setFace(v as keyof typeof faces)}/>
