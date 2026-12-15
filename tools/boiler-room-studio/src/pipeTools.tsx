@@ -148,11 +148,10 @@ export function DraftFields({p,draft,plane,setPlane,d,setD,commit,rewrite,routeP
   </>
 }
 
-export function InlineMenu({x,y,choose,close,branch,tee,focusAt}:{x:number;y:number;choose:(id:string)=>void;close:()=>void;branch:()=>void;tee:()=>void;focusAt:()=>void}){
+export function InlineMenu({x,y,choose,close,tee,focusAt}:{x:number;y:number;choose:(id:string)=>void;close:()=>void;tee:()=>void;focusAt:()=>void}){
   return <div className="inline-pop" style={{left:`clamp(8px, ${x}px, calc(100% - 256px))`,top:`clamp(55px, ${y}px, calc(100% - 325px))`}}>
     <div className="inline-pop-head"><Wrench size={16}/><b>Участок трубы</b><IconButton label="Закрыть меню участка" onClick={close}><X size={16}/></IconButton></div>
     <button onClick={tee} className="inline-action"><GitBranch size={16}/> Установить тройник</button>
-    <button onClick={branch} className="inline-action"><GitBranch size={16}/> Проложить ответвление</button>
     <button onClick={focusAt} className="inline-action"><Crosshair size={16}/> Фокус на участке</button>
     <div className="inline-list" aria-label="Встроить арматуру">
       {inlineCatalog.map(id=>{const item=catalog.find(v=>v.id===id)!;return <button key={id} onClick={()=>choose(id)}><Plus size={14}/>{item.name}</button>})}

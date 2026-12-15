@@ -422,20 +422,20 @@ export default function App(){
     setDraft({...structuredClone(l),points:pipePoints(p,l)})
     if(mobile()){setLeft(false);setRight(false)}
   }
-  function startAtPort(unit:Unit,index:number){
-    if(!focus('pipe'))return
+  function startAtPort(unit:Unit,index:number,project=p){
     const anchor=anchorFor(unit,index)
-    if(isPortTaken(p,anchor))return notice('Патрубок уже занят.')
+    if(isPortTaken(project,anchor))return notice('Патрубок уже занят.')
     const pin=unit.item.ports[index]
-    const joined=p.pipes.find(l=>[l.start?.unit,l.end?.unit].includes(unit.id))
+    const joined=project.pipes.find(l=>[l.start?.unit,l.end?.unit].includes(unit.id))
     const layer=joined?.layer??pin.service??freshPipe().layer
-    const pipe=makeSmartPipe(p.layers.some(l=>l.id===layer&&!l.locked)?layer:freshPipe().layer,pin.diameter,pin.connectionSystem??inoxSystem)
+    const pipe=makeSmartPipe(project.layers.some(l=>l.id===layer&&!l.locked)?layer:freshPipe().layer,pin.diameter,pin.connectionSystem??inoxSystem)
     const match=portMatch(pipe,pin,pin.diameter)
     if(match.status==='blocked'||match.status==='unknown')return notice(match.reason)
+    if(!focus('pipe'))return
     if(diameters.includes(pin.diameter))setDiameter(pin.diameter)
     setPlane(w=>({...w,mode:'manual'}))
     draftHistory.current=[]
-    setDraft(manualRoutePoint(p,pipe,{at:portAt(unit,pin),anchor},pin.diameter))
+    setDraft(manualRoutePoint(project,pipe,{at:portAt(unit,pin),anchor},pin.diameter))
   }
   function openTee(link?:PipeLink){
     if(!focus('select'))return
@@ -719,7 +719,7 @@ export default function App(){
             </details>
           </div>}
           {mode==='insert'&&!menu&&<div className="route-state"><Wrench size={15}/> Нажмите на прямой участок трубы</div>}
-          {menu&&<InlineMenu x={menu.x} y={menu.y} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} branch={()=>openTee(menu.link)} tee={()=>openTee(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
+          {menu&&<InlineMenu x={menu.x} y={menu.y} choose={id=>addInline(menu.link,id)} close={()=>setMenu(undefined)} tee={()=>openTee(menu.link)} focusAt={()=>{const hit=linkedPoint(p,menu.link);if(hit)api.current?.focus(hit.at);setMenu(undefined)}}/>}
           {mode==='measure'&&<div className="mode-banner measure-controls"><Ruler size={16}/>
             <button className="subtle" title="Переключить ось или поверхность трубы" onClick={()=>{setSurfaceMeasure(v=>!v);setMeasure([])}}>{surfaceMeasure?'Поверхность':'Оси труб'}</button>
             {measure.length===2?<><strong>{fmt(measureAxis===undefined?distance(measure[0],measure[1]):Math.abs(measure[0][measureAxis]-measure[1][measureAxis]))} мм</strong>
@@ -858,16 +858,21 @@ export default function App(){
       {tools.map(([,n,,k])=><p key={k}><b>{n}</b><kbd>{k}</kbd></p>)}
       <p><b>Вписать сцену</b><kbd>F</kbd></p>
     </div></Modal>}
-    {teeDialog&&<TeeDialog p={p} plane={plane} link={teeDialog.link} close={()=>setTeeDialog(undefined)} onApply={(unit,spec,spin)=>{
-      const linked=teeDialog.link
+    {teeDialog&&<TeeDialog p={p} plane={plane} link={teeDialog.link} close={()=>setTeeDialog(undefined)} onApply={(unit,spec,spin,linked,startBranch)=>{
       const result=linked?insertTee(p,linked,spec,spin):{project:{...p,units:[...p.units,unit]},unit}
       if(!result.project||!result.unit)return result.reason??'Тройник не установлен.'
       const collision=additionalWarnings(result.project).find(w=>w.kind==='collision')
       if(collision&&block)return collision.text
       s.commit(d=>{d.units=result.project!.units;d.pipes=result.project!.pipes;d.dimensions=result.project!.dimensions})
-      select([result.unit.id]);setTeeDialog(undefined);openRight()
+      select([result.unit.id]);setTeeDialog(undefined)
       if(collision)setHighlight(true)
-      notice(collision?.text??'Тройник установлен. В свойствах можно начать трубу от свободного патрубка.')
+      if(startBranch){
+        notice(collision?.text??'Тройник установлен. Укажите следующую точку ответвления.')
+        startAtPort(result.unit,2,result.project)
+      }else{
+        if(!mobile())openRight()
+        notice(collision?.text??'Тройник установлен. Ответвление можно начать от бокового патрубка.')
+      }
     }}/>}
     {movePending&&<div className="cad-veil" onKeyDown={e=>{if(e.key==='Escape')setMovePending(undefined)}}><div role="dialog" aria-label="Перемещение оборудования" className="cad-pending">
       <strong>{movePending.orientation?'Предпросмотр поворота':'Предпросмотр подключений'}</strong>

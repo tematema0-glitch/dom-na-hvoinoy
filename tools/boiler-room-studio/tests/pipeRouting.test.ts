@@ -1,11 +1,12 @@
+import { insertTee } from "../src/teePlacement"
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, uid } from '../src/model'
+import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, portAt, uid } from '../src/model'
 import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane } from '../src/routing'
 import { buildTopology } from '../src/topology'
 import { check } from '../src/validation'
 import { adjustSlope, bypassRun, inlineFromItem, moveEquipment, reroute, shiftRun, splitRouteAt } from '../src/routeEdits'
-import { inoxSystem } from '../src/valtecInox'
+import { inoxSystem, inoxTees } from '../src/valtecInox'
 import { planNetwork } from '../src/engineering'
 import { draftParallels, outOfSync, syncParallelRoutes } from '../src/parallelLinks'
 import { proposeRoute, routeChoices } from '../src/routeOptions'
@@ -230,4 +231,23 @@ test('Геометрическая подсказка не вытягивает 
   assert.deepEqual(intersectWorkplane([620,410,-200],[0,0,1],xy),[620,410,140])
   assert.deepEqual(intersectWorkplane([500,220,-100],[.5,19/24,1],xy),[620,410,140])
   assert.equal(intersectWorkplane([620,410,0],[1,0,0],xy),undefined)
+})
+
+test('Точная врезка образует два проходных подключения и свободное ответвление',()=>{
+  const p=newProject()
+  const main={...line([[600,850,1300],[3200,850,1300]]),system:inoxSystem}
+  p.pipes=[main]
+  const spec=inoxTees(28).find(s=>s.diameters.every(n=>n===28))!
+  const link={pipe:main.id,segment:0,fraction:925/2600}
+  const result=insertTee(p,link,spec,90)
+  assert.ok(result.project&&result.unit,result.reason)
+  const [left,right]=result.project.pipes
+  const [a,b,c]=result.unit.item.ports
+  assert.deepEqual(left.end,anchorFor(result.unit,0))
+  assert.deepEqual(right.start,anchorFor(result.unit,1))
+  assert.ok(distance(pipePoints(result.project,left).at(-1)!,portAt(result.unit,a))<.001)
+  assert.ok(distance(pipePoints(result.project,right)[0],portAt(result.unit,b))<.001)
+  assert.ok(distance(portAt(result.unit,c),[1525,850,1300+spec.faces[2]])<.001)
+  assert.equal(p.pipes.length,1)
+  assert.match(insertTee(p,{...link,fraction:.001},spec,0).reason??'',/недостаточно места/)
 })
