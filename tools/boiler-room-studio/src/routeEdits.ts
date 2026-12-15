@@ -1,5 +1,5 @@
 import { axisOrientation, compose, conjugate, rotated, unitOrientation, yaw, type Orientation } from './orientation'
-import { type Pipe, type PipeLink, type Project, type Vec, type Item, type InlinePart, anchored, distance, fittingNodeKey, makeSmartPipe, matchingNodeIds, pipePoints, portVector, pressSystem, segmentDiameter, uid } from './model'
+import { type Pipe, type PipeLink, type Project, type Vec, type Item, type InlinePart, anchored, dimensionPipeLink, distance, fittingNodeKey, makeSmartPipe, matchingNodeIds, pipePoints, portVector, pressSystem, resolveDimensionPoint, segmentDiameter, uid } from './model'
 import { add, atDistance, defaultPlane, dot, length, mul, norm, roundVec, routeTo, sub, workplane } from './routing'
 import { detachPipeEnd, pipeRelinks } from './topology'
 import { planNetwork, tapCatalog } from './engineering'
@@ -95,16 +95,23 @@ export function deleteRun(p:Project,pipe:Pipe,segment:number):string|undefined{
       if(value)(key==='start'||key==='branchStart'?left:right).fittingsAt![key]=value
     }
   }
+  // Resolve the old physical point before replacing either half of the pipe.
+  for(const dim of p.dimensions??[])for(const r of [dim.a,dim.b]){
+    if(r.pipe?.pipe!==pipe.id)continue
+    const link=dimensionPipeLink(pipe,r.pipe)
+    const point=link&&resolveDimensionPoint(p,r)
+    if(!link||!point)continue
+    const nodes:[string,string]=[ids[link.segment],ids[link.segment+1]]
+    r.point=point
+    // Keep the removed node pair as an unresolved reference, not a free dimension.
+    r.pipe={...r.pipe,...link,nodes}
+    if(link.segment>segment)r.pipe={...r.pipe,pipe:rightId,segment:link.segment-rightStart}
+  }
   const index=p.pipes.findIndex(l=>l.id===pipe.id)
   p.pipes.splice(index,1,...[...(hasLeft?[left]:[]),...(hasRight?[right]:[])])
   for(const l of p.pipes)for(const key of ['branchStart','branchEnd'] as const){
     const old=l[key]
     if(old?.pipe===pipe.id&&old.segment>segment)l[key]={...old,pipe:rightId,segment:old.segment-rightStart}
-  }
-  for(const dim of p.dimensions??[])for(const r of [dim.a,dim.b]){
-    if(r.pipe?.pipe!==pipe.id)continue
-    if(r.pipe.segment===segment)delete r.pipe
-    else if(r.pipe.segment>segment)r.pipe={...r.pipe,pipe:rightId,segment:r.pipe.segment-rightStart}
   }
 }
 export function shiftRun(p:Project,pipe:Pipe,i:number,offset:Vec):Pipe|undefined{

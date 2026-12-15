@@ -82,6 +82,8 @@ export default function App(){
 
   const [step,setStep]=useState(25)
   const [draft,setDraft]=useState<Pipe>(),[plane,setPlane]=useState<Workplane>(defaultPlane),[diameterRaw,setDiameter]=useState(28)
+  const routing=mode==='pipe'&&!!draft
+  const toggleRouteDetails=()=>right?setRight(false):openRight()
   const [teeDialog,setTeeDialog]=useState<{link?:PipeLink}>()
   const [partId,setPartId]=useState<string>(),[pipeSpot,setPipeSpot]=useState<PipeLink>(),[menu,setMenu]=useState<{link:PipeLink;x:number;y:number}>()
   const [block,setBlock]=useSetting('brs-block-collisions',false),[compact,setCompact]=useState(false),[groupPick,setGroupPick]=useState(false)
@@ -643,14 +645,15 @@ export default function App(){
             <div className="view-actions">
               {options.presentation&&<IconButton label="Выйти из презентации" onClick={()=>visual('realistic')}><X size={18}/></IconButton>}
               {!left&&!compact&&!options.presentation&&<IconButton label="Открыть библиотеку" onClick={openLeft}><PanelLeftOpen size={18}/></IconButton>}
-              {!right&&!compact&&!options.presentation&&<IconButton label="Открыть свойства" onClick={openRight}><PanelRightOpen size={18}/></IconButton>}
+              {!right&&!compact&&!options.presentation&&<IconButton className={routing?'desktop-route-properties':undefined} label="Открыть свойства" onClick={openRight}><PanelRightOpen size={18}/></IconButton>}
+              {routing&&!compact&&!options.presentation&&<button className={'icon-btn mobile-route-settings '+(right?'active':'')} type="button" title="Параметры трассы" aria-label="Параметры трассы" aria-expanded={right} onClick={toggleRouteDetails}><Settings2 size={18}/></button>}
               <div className="view-select"><Box size={14}/><select aria-label="Вид камеры" value={view} onChange={e=>setView(e.target.value as View)}>{viewOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select><ChevronDown size={13}/></div>
             </div>
           </div>
           {view==='wall'&&<div className="wall-view"><Select label="Стена" value={String(wall)} options={outline(p.room).map((_,i)=>({value:String(i),label:'Стена '+(i+1)}))} onChange={v=>setWall(+v)}/></div>}
           {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{!path.length?'Укажите начало на плоскости, патрубке или торце':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
           <PipeRibbon rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={plane} setPlane={setPlane} diameter={diameter} setDiameter={setDiameter}
-            undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={()=>right?setRight(false):openRight()} more={right} press={()=>setPanel('press')}/>
+            undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={toggleRouteDetails} more={right} press={()=>setPanel('press')}/>
           </>}
           {(mode==='select'||mode==='move')&&selectedUnit&&!options.presentation&&<div className="cad-mobile-context" aria-label="Действия с оборудованием">
             <IconButton label="Пространственный поворот" onClick={()=>focus('rotate')}><RotateCw size={18}/></IconButton>
@@ -749,7 +752,7 @@ export default function App(){
             <div className="view-buttons"><IconButton label="Режим отображения" onClick={()=>setPanel('settings')}><Layers3 size={17}/></IconButton><i className="divider"/><IconButton label="Фокус на выбранном" disabled={!selection.length} onClick={focusSelected}><Crosshair size={16}/></IconButton><IconButton label="Уменьшить" onClick={()=>zoom(.84)}><Minus size={17}/></IconButton><IconButton label="Увеличить" onClick={()=>zoom(1.19)}><Plus size={17}/></IconButton><IconButton label="Вписать сцену (F)" onClick={frame}><Maximize size={16}/></IconButton></div>
           </div>
         </main>
-        {right&&!compact&&!options.presentation&&<Inspector resize={<PanelResize side="right" width={panelWidth.right} resize={resizePanel}/>} p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}} routeFrom={startAtPort} spin={(u,n)=>{const q=spinTee(u,n);transform(q.id,q.at,q.angle,q.orientation,n)}}>
+        {right&&!compact&&!options.presentation&&<Inspector resize={<PanelResize side="right" width={panelWidth.right} resize={resizePanel}/>} p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} title={routing?'Параметры трассы':!room&&selectedPipe?'Свойства трубы':undefined} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}} routeFrom={startAtPort} spin={(u,n)=>{const q=spinTee(u,n);transform(q.id,q.at,q.angle,q.orientation,n)}}>
           {mode==='pipe'&&draft?<DraftFields p={p} draft={draft} plane={plane} setPlane={setPlane} d={diameter} setD={setDiameter}
             commit={fn=>setDraft(l=>{if(!l)return;const x=structuredClone(l);fn(x);return x})} rewrite={replaceDraft} routePoint={routePoint} finish={finishPipe}/>:
             !room&&selectedPipe?<PipeInspector p={p} pipe={selectedPipe} network={network} commit={guardedChange} partId={partId}
@@ -814,7 +817,7 @@ export default function App(){
     {panel==='projects'&&<ProjectsDialog close={()=>setPanel(null)} notice={notice} selected={selection}/>}
     {panel==='library'&&<LibraryDialog close={()=>setPanel(null)} add={add} notice={notice}/>}
     {panel==='export'&&<ExportDialog close={()=>setPanel(null)} run={run} busy={busy}/>}
-    {panel==='tree'&&<ProjectTree openDimension={id=>{setPanel(null);editDimension(id)}} p={p} commit={s.commit} selected={selection} close={()=>setPanel(null)} choose={(ids,at)=>{select(ids);setRoom(false);setPanel(null);if(at)focusAt(at);if(!mobile())openRight()}}/>}
+    {panel==='tree'&&<ProjectTree openDimension={id=>{setPanel(null);editDimension(id)}} p={p} commit={s.commit} selected={selection} close={()=>setPanel(null)} choose={(ids,at)=>{select(ids);setRoom(false);setPanel(null);if(at)focusAt(at);if(!mobile()||p.pipes.some(pipe=>pipe.id===ids[0]))openRight()}}/>}
     {activeDimension&&<DimensionDialog key={activeDimension.id} p={p} d={activeDimension} close={()=>editDimension(undefined)}
       save={layout=>{
         s.commit(d=>{const m=d.dimensions?.find(q=>q.id===activeDimension.id);if(m&&!m.locked)Object.assign(m,layout)})

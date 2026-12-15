@@ -154,6 +154,7 @@ export function dimensionPipeLink(line:Pipe,ref:DimensionPipe):PipeLink|undefine
       fraction=1-fraction
     }
   }
+  if(!Number.isInteger(segment)||segment<0||segment>=line.points.length-1||!Number.isFinite(fraction))return
   return {pipe:line.id,segment,fraction}
 }
 

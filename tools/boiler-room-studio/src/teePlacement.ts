@@ -1,5 +1,5 @@
 import type { FittingSpec, Item, Pipe, PipeLink, Project, Unit, Vec } from './model'
-import { anchorFor, distance, fittingNodeKey, linkedPoint, matchingNodeIds, pipePoints, pressSystem, segmentDiameter, uid } from './model'
+import { anchorFor, dimensionPipeLink, distance, fittingNodeKey, linkedPoint, matchingNodeIds, pipePoints, pressSystem, segmentDiameter, uid } from './model'
 import { portMatch, standardPress } from './connections'
 import { planNetwork, verifiedFits } from './engineering'
 import { aroundPivot, axisOrientation, compose, normalizeOrientation, rotated, unitOrientation, yaw, type Orientation } from './orientation'
@@ -115,7 +115,9 @@ export function insertTee(p:Project,link:PipeLink,spec:FittingSpec,spin:number):
   }
   for(const dim of project.dimensions??[])for(const r of [dim.a,dim.b]){
     if(r.pipe?.pipe!==parent.id)continue
-    const next=remap(r.pipe)
+    const link=dimensionPipeLink(parent,r.pipe)
+    if(!link)continue
+    const next=remap(link)
     if(!next)return {reason:'На месте врезки закреплён размер. Перенесите его привязку.'}
     const ids=matchingNodeIds(next.pipe===rightId?right:left)
     r.pipe={...r.pipe,...next,nodes:[ids[next.segment],ids[next.segment+1]]}

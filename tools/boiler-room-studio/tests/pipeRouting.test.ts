@@ -6,7 +6,7 @@ import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distan
 import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane } from '../src/routing'
 import { buildTopology } from '../src/topology'
 import { check } from '../src/validation'
-import { adjustSlope, bypassRun, inlineFromItem, moveEquipment, reroute, shiftRun, splitRouteAt } from '../src/routeEdits'
+import { adjustSlope, bypassRun, deleteRun, inlineFromItem, moveEquipment, reroute, shiftRun, splitRouteAt } from '../src/routeEdits'
 import { inoxSystem, inoxTees } from '../src/valtecInox'
 import { planNetwork } from '../src/engineering'
 import { draftParallels, outOfSync, syncParallelRoutes } from '../src/parallelLinks'
@@ -298,4 +298,46 @@ test('Обвод сохраняет привязку размера к оси в
   assert.equal(next.dimensions![0].b.pipe?.segment,2)
   assert.deepEqual(resolveDimensionPoint(next,next.dimensions![0].b),[1900,1150,1300])
   assert.deepEqual(resolveDimensionPoint(p,p.dimensions[0].b),[1900,850,1300])
+})
+
+
+test('Удаление участка сохраняет последнюю точку потерянного размера и привязку на оставшейся трассе',()=>{
+  const p=newProject()
+  const pipe=line([[600,850,1300],[1200,850,1300],[2200,850,1300],[3200,850,1300]])
+  const [a,b,c,d]=pipe.nodeIds!
+  p.pipes=[pipe]
+  p.dimensions=[
+    {id:'lost',label:'Удалённая ось',a:{point:[0,850,1300]},b:{point:[200,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.25,nodes:[c,b]}}},
+    {id:'kept',label:'Оставшаяся поверхность',a:{point:[0,850,1300]},b:{point:[300,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.25,nodes:[d,c],radial:[0,1,0]}}},
+    {id:'first',label:'Первая ось',a:{point:[0,850,1300]},b:{point:[400,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.5,nodes:[a,b]}}},
+  ]
+  const [lost,kept,first]=p.dimensions
+  assert.deepEqual(resolveDimensionPoint(p,lost.b),[1950,850,1300])
+  assert.deepEqual(resolveDimensionPoint(p,kept.b),[2950,864,1300])
+  assert.equal(deleteRun(p,pipe,1),undefined)
+  assert.equal(p.pipes.length,2)
+  assert.equal(resolveDimensionPoint(p,lost.b),undefined)
+  assert.deepEqual(lost.b.point,[1950,850,1300])
+  assert.ok(lost.b.pipe)
+  assert.equal(kept.b.pipe?.pipe,p.pipes[1].id)
+  assert.deepEqual(resolveDimensionPoint(p,kept.b),[2950,864,1300])
+  assert.deepEqual(resolveDimensionPoint(p,first.b),[900,850,1300])
+})
+
+test('Врезка тройника читает обратный порядок узлов размера и сохраняет его физическую точку',()=>{
+  const p=newProject()
+  const pipe={...line([[600,850,1300],[3200,850,1300]]),system:inoxSystem}
+  const [a,b]=pipe.nodeIds!
+  p.pipes=[pipe]
+  p.dimensions=[
+    {id:'before',label:'До тройника',a:{point:[0,850,1300]},b:{point:[0,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.8,nodes:[b,a]}}},
+    {id:'after',label:'После тройника',a:{point:[0,850,1300]},b:{point:[0,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.25,nodes:[b,a]}}},
+  ]
+  const spec=inoxTees(28).find(s=>s.diameters.every(n=>n===28))!
+  const result=insertTee(p,{pipe:pipe.id,segment:0,fraction:925/2600},spec,90)
+  assert.ok(result.project,result.reason)
+  for(const [i,dim] of result.project.dimensions!.entries()){
+    assert.equal(dim.b.pipe?.pipe,result.project.pipes[i].id)
+    assert.ok(distance(resolveDimensionPoint(result.project,dim.b)!,resolveDimensionPoint(p,p.dimensions[i].b)!)<1e-6)
+  }
 })

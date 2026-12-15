@@ -1,7 +1,7 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { Check, ChevronDown, CircleHelp, Copy, Crosshair, GitBranch, Link2, Minus, Plus, Settings2, Trash2, Undo2, Unplug, Waypoints, Wrench, X } from 'lucide-react'
 import { type Anchor, type FittingKind, type FittingSpec, type InlinePart, type Pipe, type PipeLink, type Project, type Vec,
-  anchorFor, anchored, catalog, diametersFor, distance, fmt, fittingNodeKey, matchingNodeIds, makeSmartPipe, outline, pipePoints, pName, pressSystem, segmentDiameter, uid, universalPress } from './model'
+  anchorFor, anchored, catalog, diametersFor, distance, fmt, fittingNodeKey, matchingNodeIds, makeSmartPipe, outline, pipePoints, pName, pressSystem, resolveDimensionPoint, segmentDiameter, uid, universalPress } from './model'
 import { type Fitting, type Network, fittingLabels, inlineCatalog, planNetwork, tapCatalog, verifiedFits } from './engineering'
 import { add, axes, atDistance, defaultPlane, manualRoutePoint, mul, nearestLink, norm, routeTo, sub, workplane, type PlaneKind, type Workplane } from './routing'
 import { deleteRun, resizeRun, splitRouteAt } from './routeEdits'
@@ -65,7 +65,7 @@ export function PipeRibbon({p,draft,plane,setPlane,diameter,setDiameter,undo,fin
       <div className="diameter-pills" aria-label="Наружный диаметр">
         {options.map(d=><button type="button" key={d} aria-label={'Диаметр '+d+' мм'} aria-pressed={diameter===d} className={diameter===d?'chosen':''} onClick={()=>setDiameter(d)}>{d}</button>)}
       </div>
-      <button className={'ribbon-more '+(more?'chosen':'')} title="Параметры трассы" aria-label="Параметры трассы" onClick={details}><Settings2 size={17}/></button>
+      <button className={'ribbon-more '+(more?'chosen':'')} title="Параметры трассы" aria-label="Параметры трассы" aria-expanded={more} onClick={details}><Settings2 size={17}/></button>
     </div>
     <div className="ribbon-sub">
       <div className="quick-select"><select aria-label="Рабочая плоскость" value={plane.kind} onChange={e=>setPlane({...plane,kind:e.target.value as PlaneKind})}>{ws.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select><ChevronDown size={12}/></div>
@@ -260,7 +260,11 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
             {pts.length>2&&<button className="subtle full spaced" onClick={()=>{
               const next=structuredClone(p),reason=deleteRun(next,pipe,i)
               if(reason){notice(reason);return}
-              if(confirm('Удалить участок '+(i+1)+'? Остальные участки останутся на своих местах.'))
+              const lost=(p.dimensions??[]).filter((d,j)=>
+                (['a','b'] as const).some(key=>d[key].pipe?.pipe===pipe.id&&resolveDimensionPoint(p,d[key])&&
+                  !resolveDimensionPoint(next,next.dimensions![j][key]))).length
+              if(confirm('Удалить участок '+(i+1)+'? Остальные участки останутся на своих местах.'+
+                (lost?' Будут потеряны привязки размеров: '+lost+'. Последние точки сохранятся.':'')))
                 commit(d=>{d.pipes=next.pipes;d.dimensions=next.dimensions})
             }}><Trash2 size={15}/> Удалить участок</button>}
           </>}

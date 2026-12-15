@@ -88,3 +88,20 @@
 .cad-axis-locks,.cad-tee-angles{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center}
 .cad-axis-locks label{display:flex;gap:4px;align-items:center;font-size:.72rem}
 .studio2 .viewport .live-pipe{max-width:calc(100% - 22px);white-space:normal;overflow-wrap:anywhere}
+
+.studio2 .view-actions .mobile-route-settings{display:none}
+@media(max-width:900px){
+  .studio2 .view-actions .mobile-route-settings{display:grid}
+  .studio2 .view-actions .desktop-route-properties,.studio2 .pipe-ribbon .ribbon-more{display:none}
+  /* Keep scene controls reachable above the bottom sheet, including landscape. */
+  .studio2 .cad-workspace>.inspector{max-height:min(59dvh,620px,calc(100% - 68px))}
+  .studio2 .cad-workspace>.inspector .panel-title .icon-btn{min-width:44px;min-height:44px}
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:500px){
+  /* A short canvas can put the ribbon at the same height as the view controls. */
+  .studio2 .pipe-ribbon{
+    left:8px;transform:none;width:fit-content;
+    min-width:min(490px,calc(100% - 216px));max-width:calc(100% - 216px)
+  }
+  .studio2 .view-actions:has(.mobile-route-settings) .icon-btn{position:relative;z-index:5}
+}
