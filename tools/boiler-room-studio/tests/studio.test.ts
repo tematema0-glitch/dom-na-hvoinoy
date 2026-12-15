@@ -26,6 +26,7 @@ import './engineering.test'
 import './documents.test'
 import './dimensions.test'
 import './verifiedEquipment.test'
+import './syncProtocol.test'
 
 function poly(points:Vec[],d=28):Pipe{
   const pipe=makeSmartPipe('supply',d)

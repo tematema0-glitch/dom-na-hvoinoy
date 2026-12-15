@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { backupArchive, readStudioSetting, useStore, writeStudioSetting, type Archive } from './storage'
 import { uid } from './model'
+import { parseSyncReply, syncHttpDetail } from './syncProtocol'
 
 export const hostedStudio = import.meta.env.VITE_BRS_SERVER_SYNC === 'true'
 const root = '/admin/boiler-room-studio/'
@@ -68,13 +69,14 @@ async function request(method:'GET'|'PUT',body?:{revision:number;archive:Archive
     const res=await fetch(url,{method,credentials:'same-origin',cache:'no-store',
       headers:body?{'Content-Type':'application/json','X-Boiler-Room-Studio':'1'}:undefined,
       body:body?JSON.stringify(body):undefined,signal:controller.signal})
-    if(res.status===409)return null
-    if(!res.ok){
-      if(res.status===401)throw new Error('Откройте кабинет владельца и войдите повторно')
-      const result=await res.json().catch(()=>({}))
-      throw new Error(result.error||'Серверное сохранение недоступно')
-    }
-    return await res.json() as ServerArchive
+    if(method==='PUT'&&res.status===409)return null
+    if(!res.ok)throw new Error(syncHttpDetail(res.status))
+    const value=await res.json().catch(()=>{throw new Error('Сервер вернул не JSON. Проверьте вход в кабинет владельца.')})
+    return parseSyncReply(value,method,body?.revision??since) as ServerArchive
+  }catch(error){
+    if(controller.signal.aborted)throw new Error('Сервер не ответил за 25 секунд. Повторите синхронизацию.')
+    if(error instanceof TypeError)throw new Error('Нет ответа от сервера. Проверьте соединение и повторите синхронизацию.')
+    throw error
   }finally{clearTimeout(timer)}
 }
 
@@ -177,6 +179,7 @@ function startSync(report:(status:SyncStatus)=>void){
   schedule(0)
   return {
     merge:()=>void flush(true),
+    retry:()=>schedule(0),
     stop:()=>{
       stopped=true;clearTimeout(timer);clearInterval(poll);unsubscribe()
       window.removeEventListener('online',refocus)
@@ -189,12 +192,12 @@ function startSync(report:(status:SyncStatus)=>void){
 }
 export function useServerSync(){
   const [status,setStatus]=useState(local)
-  const [retry,setRetry]=useState<{merge:()=>void}>()
+  const [retry,setRetry]=useState<{merge:()=>void;retry:()=>void}>()
   useEffect(()=>{
     if(!hostedStudio)return
     const sync=startSync(setStatus)
     setRetry(sync)
     return sync.stop
   },[])
-  return {...status,merge:retry?.merge}
+  return {...status,merge:retry?.merge,retry:retry?.retry}
 }

@@ -581,7 +581,14 @@ export default function App(){
       <div className="brand"><div className="brand-mark"><Layers3 size={24} strokeWidth={1.9}/></div><div><strong>BOILER ROOM</strong><span>STUDIO <small>CAD</small></span></div></div>
       <div className="project-label">
         <button className="project-button" onClick={()=>setPanel('projects')} title="Проекты и версии"><FolderOpen size={17}/><span>{p.name}</span><ChevronDown size={13}/></button>
-        <span role="status" className={'saved '+(s.storageError||serverSync.kind==='error'||serverSync.kind==='conflict'?'save-error':'')} title={serverSync.detail||s.storageError||'Изменения хранятся в этом браузере'}><i/>{hostedStudio&&serverSync.label!=='Сохранено локально'?serverSync.label:s.storageError?'Только в памяти':s.saving?'Сохранение…':'Сохранено локально'}</span>
+        {serverSync.kind==='error'?<details className="sync-diagnostic">
+          <summary className="saved save-error" aria-label="Ошибка синхронизации: причина и действия"><i/>Ошибка синхронизации ⓘ</summary>
+          <div className="sync-diagnostic-panel"><p role="status">{serverSync.detail||'Сервер не подтвердил сохранение.'}</p>
+            <p>Перед перезагрузкой сохраните текущий проект в JSON.</p>
+            <button className="subtle" onClick={serverSync.retry}>Повторить синхронизацию</button>
+            <button className="subtle" onClick={()=>setPanel('projects')}>Проекты и резервная копия</button>
+          </div>
+        </details>:<span role="status" className={'saved '+(s.storageError||serverSync.kind==='conflict'?'save-error':'')} title={serverSync.detail||s.storageError||'Изменения хранятся в этом браузере'}><i/>{hostedStudio&&serverSync.label!=='Сохранено локально'?serverSync.label:s.storageError?'Только в памяти':s.saving?'Сохранение…':'Сохранено локально'}</span>}
         {serverSync.kind==='conflict'&&<button className="subtle cloud-conflict" onClick={serverSync.merge}>Сохранить обе версии</button>}
       </div>
       <nav className="main-nav" aria-label="Рабочие разделы">

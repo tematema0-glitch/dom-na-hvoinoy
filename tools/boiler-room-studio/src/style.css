@@ -674,3 +674,11 @@ td .field{width:88px;margin:0}.extra-box{padding:12px}
 
 .studio-return{display:inline-grid;place-items:center;text-decoration:none;color:inherit;min-width:44px;min-height:44px;font-size:20px}
 .cloud-conflict{font-size:11px;min-height:32px}
+
+.sync-diagnostic{position:relative;font-size:.73rem;color:var(--danger)}
+.sync-diagnostic summary{cursor:pointer;width:fit-content;max-width:100%;white-space:normal;line-height:1.15}
+.sync-diagnostic summary::-webkit-details-marker{display:none}
+.sync-diagnostic-panel{position:absolute;z-index:75;top:100%;left:0;width:min(320px,calc(100vw - 36px));padding:12px;background:var(--panel);border:1px solid var(--edge);border-radius:8px;box-shadow:0 8px 24px #0003;color:var(--text);white-space:normal}
+.sync-diagnostic-panel p{margin:0 0 8px}
+.sync-diagnostic-panel button{display:block;width:100%;min-height:38px;margin-top:5px}
+@media(max-width:700px){.sync-diagnostic-panel{position:fixed;top:75px;left:12px;width:calc(100vw - 24px)}}
