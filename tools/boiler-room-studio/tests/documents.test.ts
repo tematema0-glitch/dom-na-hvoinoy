@@ -118,3 +118,23 @@ test('Ведомость выводов различает один артику
   assert.deepEqual(table.cells.slice(1).map(r=>[r[0],r[5],r[10],r[18],r[21],r[22]]),
     [[1,1011.75,'1 1/2','C','Плоское уплотнение','Рабочий'],[2,1333.25,'G 1 1/2','C','Плоское уплотнение','Резерв']])
 })
+
+test('PNG не выдаёт файл при потере контекста до рендера или до окончания кодирования',async()=>{
+  const {captureScenePng,SceneCaptureUnavailable}=await import('../src/sceneCapture')
+  let available=false,draws=0
+  const present=()=>available,draw=()=>{draws++}
+  const good=new Blob(['frame'],{type:'image/png'})
+  await assert.rejects(captureScenePng(present,draw,done=>done(good)),SceneCaptureUnavailable)
+  assert.equal(draws,0)
+  available=true
+  await assert.rejects(captureScenePng(present,()=>{available=false},done=>done(good)),SceneCaptureUnavailable)
+  available=true
+  let done!:(value:Blob|null)=>void
+  const pending=captureScenePng(present,draw,cb=>{done=cb})
+  available=false;done(good)
+  await assert.rejects(pending,SceneCaptureUnavailable)
+  available=true
+  await assert.rejects(captureScenePng(present,draw,cb=>cb(null)),SceneCaptureUnavailable)
+  await assert.rejects(captureScenePng(present,draw,()=>{},5),SceneCaptureUnavailable)
+  assert.equal(await captureScenePng(present,draw,cb=>cb(good)),good)
+})

@@ -1,3 +1,4 @@
+import { SceneCaptureUnavailable } from './sceneCapture'
 import { describePipeLink, pipeInsertionChoices, pipeLinkLabel } from './pipePick'
 import { aroundPivot, axisOrientation, compose, normalizeOrientation, rotated, sameOrientation, unitLocalPoint, unitOrientation, yaw, type Orientation } from './orientation'
 import type { DragPart } from './cadDimensions'
@@ -18,7 +19,7 @@ import { ProjectTree,GuideDialog } from './cadPanels'
 import { withCamera,backupArchive, useStore } from './storage'
 import { hostedStudio, useServerSync } from './serverSync'
 import { type Anchor, type DimensionRef, type ModelDimension, type Item, type Pipe, type PipeLink, type Project, type Vec, anchored, diametersFor, dimensionPoint, dimensionReference, distance, fmt, inRoom, linkedPoint, makeSmartPipe, matchingNodeIds, outline, pipePoints, pName, pressSystem, schemeVersion, segmentDiameter, uid, unitBounds } from './model'
-import { csv, download, drawingPDF, offerPDF, schemePDF, sheets, svg, type Paper } from './documents'
+import { csv, download, drawingPDF, offerPDF, raster, schemePDF, sheetSize, sheets, svg, type Paper } from './documents'
 import { schemeSvg } from './schematic'
 import { Schematic } from './schematicUI'
 import { cutCSV } from './takeoff'
@@ -558,11 +559,13 @@ export default function App(){
     }
     window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)
   })
+  const sceneAvailable=page==='edit'&&!sceneError&&!!api.current
   const run=async(kind:ExportKind,internal=false)=>{
     if(busy)return
     const name=p.name.replace(/[^\p{L}\p{N} .·_-]/gu,'').trim()||'boiler-room'
     const current=sheets(p).find(s=>s.id===sheet)??sheets(p)[0]
     setBusy(true)
+    let completed='Файл подготовлен'
     try{
       switch(kind){
         case 'project':download(JSON.stringify(withCamera({...p,cad:{revision:1,view,wall,step,options}}),null,2),name+'.json','application/json');break
@@ -573,8 +576,14 @@ export default function App(){
         case 'scheme-pdf':download(await schemePDF(p,schemeSystem),name+' — принципиальная схема.pdf');break
         case 'cuts':download(cutCSV(p),name+' — ведомость нарезки.csv','text/csv;charset=utf-8');break
         case 'png':
-          if(!api.current)throw new Error('Для снимка 3D требуется WebGL 2. Для чертежа выберите PNG в разделе «Чертежи».')
-          download(await api.current.png(),name+'.png');break
+          if(!sceneAvailable||!api.current)throw new SceneCaptureUnavailable()
+          download(await api.current.png(),name+' — 3D.png');break
+        case 'drawing-png':{
+          const size=sheetSize(p,current,scale,paper)
+          const image=await raster(svg(p,current,scale,paper),size.w,size.h)
+          download(await (await fetch(image)).blob(),name+' — '+current.name+'.png')
+          break
+        }
         case 'glb':case 'usdz':{
           const {modelExport}=await import('./modelExport')
           download(await modelExport(p,kind),name+'.'+kind)
@@ -585,9 +594,17 @@ export default function App(){
         case 'xlsx':download((await import('./studioExports')).specificationWorkbook(p),name+' — спецификация.xlsx');break
         case 'dxf':download((await import('./studioExports')).drawingDxf(p,current,scale,paper),name+' — '+current.name+'.dxf','application/dxf');break
         case 'pdf':download(await drawingPDF(p,scale,paper),name+' — чертежи.pdf');break
-        case 'offer':download(await offerPDF(p,api.current?await api.current.png():undefined,internal),name+' — предложение.pdf');break
+        case 'offer':{
+          let shot:Blob|undefined
+          if(sceneAvailable&&api.current){
+            try{shot=await api.current.png()}catch(error){if(!(error instanceof SceneCaptureUnavailable))throw error}
+          }
+          if(!shot)completed='Предложение подготовлено без снимка 3D.'
+          download(await offerPDF(p,shot,internal),name+' — предложение.pdf')
+          break
+        }
       }
-      notice('Файл подготовлен')
+      notice(completed)
     }catch(error){notice(error instanceof Error?error.message:'Не удалось экспортировать файл')}
     finally{setBusy(false)}
   }
@@ -869,7 +886,7 @@ export default function App(){
     }}/>}
     {panel==='projects'&&<ProjectsDialog close={()=>setPanel(null)} notice={notice} selected={selection}/>}
     {panel==='library'&&<LibraryDialog close={()=>setPanel(null)} add={add} notice={notice}/>}
-    {panel==='export'&&<ExportDialog close={()=>setPanel(null)} run={run} busy={busy}/>}
+    {panel==='export'&&<ExportDialog sceneAvailable={sceneAvailable} drawingName={sheets(p).find(x=>x.id===sheet)?.name??sheets(p)[0].name} close={()=>setPanel(null)} run={run} busy={busy}/>}
     {panel==='tree'&&<ProjectTree openDimension={id=>{setPanel(null);editDimension(id)}} p={p} commit={s.commit} selected={selection} close={()=>setPanel(null)} choose={(ids,at)=>{select(ids);setRoom(false);setPanel(null);if(at)focusAt(at);if(!mobile()||p.pipes.some(pipe=>pipe.id===ids[0]))openRight()}}/>}
     {activeDimension&&<DimensionDialog key={activeDimension.id} p={p} d={activeDimension} close={()=>editDimension(undefined)}
       save={layout=>{

@@ -14,7 +14,7 @@ import { backupArchive, writeStudioSetting, useStore } from './storage'
 import { download, raster, rows, sheetSize, sheets, svg, type Paper } from './documents'
 import { IconButton, Modal, Num, Section, Select, Txt, fileData } from './ui'
 type Commit=(fn:(p:Project)=>void)=>void
-export type ExportKind='xlsx'|'dxf'|'project'|'backup'|'png'|'glb'|'usdz'|'csv'|'estimate'|'svg'|'pdf'|'offer'|'scheme-svg'|'scheme-pdf'|'cuts'|'library'|'assemblies'
+export type ExportKind='xlsx'|'dxf'|'project'|'backup'|'png'|'drawing-png'|'glb'|'usdz'|'csv'|'estimate'|'svg'|'pdf'|'offer'|'scheme-svg'|'scheme-pdf'|'cuts'|'library'|'assemblies'
 const groups=['Котельное оборудование','Горячее водоснабжение','Отопление','Водоподготовка','Трубопроводы','Фитинги','Арматура','Крепёж','Расходные материалы','Монтажные работы','Доставка','Дополнительные работы']
 const blank=():Item=>({id:uid(),name:'',group:'Моя библиотека',size:[400,600,300],color:'#d3dae0',shape:'boiler',price:0,material:'Окрашенная сталь',ports:[]})
 export function LibraryDialog({close,add,notice}:{close:()=>void;add:(i:Item)=>void;notice:(v:string)=>void}){
@@ -131,7 +131,7 @@ export function ProjectsDialog({close,notice,selected}:{close:()=>void;notice:(v
     </>}
   </Modal>
 }
-export function ExportDialog({close,run,busy}:{close:()=>void;run:(k:ExportKind,internal:boolean)=>void;busy:boolean}){
+export function ExportDialog({close,run,busy,sceneAvailable,drawingName}:{close:()=>void;run:(k:ExportKind,internal:boolean)=>void;busy:boolean;sceneAvailable:boolean;drawingName:string}){
   const [internal,setInternal]=useState(false)
   const register=useStore(s=>/^(equipment|ports)-/.test(s.p.drawing?.sheet??''))
   const types:[ExportKind,string,string,typeof File][]=[
@@ -139,8 +139,9 @@ export function ExportDialog({close,run,busy}:{close:()=>void;run:(k:ExportKind,
     ['scheme-pdf','Принципиальная схема','PDF · граф подключений',FileText],
     ['scheme-svg','Принципиальная схема','SVG · редактируемый вектор',File],
     ['cuts','Ведомость нарезки','CSV · отрезки и посадка',ClipboardList],
-    ['offer','Коммерческое предложение','PDF · изображение, перечень, стоимость',ClipboardList],
-    ['png','Визуализация','PNG · текущий вид сцены',Image],
+    ['offer','Коммерческое предложение',sceneAvailable?'PDF · изображение, перечень, стоимость':'PDF · перечень и стоимость, без снимка 3D',ClipboardList],
+    ['png','Визуализация 3D',sceneAvailable?'PNG · текущий вид сцены':'Недоступна · выберите «Чертёж PNG»',Image],
+    ['drawing-png','Чертёж PNG','PNG · '+drawingName,Image],
     ['svg','Активный технический лист','SVG · векторный чертёж',File],
     ['xlsx','Спецификация и нарезка','XLSX · материалы, оборудование, выводы, заготовки и крепления',ClipboardList],
     ['dxf','Активный технический лист','DXF · геометрия в миллиметрах',File],
@@ -154,7 +155,7 @@ export function ExportDialog({close,run,busy}:{close:()=>void;run:(k:ExportKind,
     ['backup','Резервная копия','JSON · проекты, версии и настройки',Database],
   ]
   return <Modal title="Экспорт проекта" close={close}><label className="toggle-row export-toggle"><input type="checkbox" checked={internal} onChange={e=>setInternal(e.target.checked)}/> Показывать закупочные цены в предложении</label>
-    <div className="project-list">{types.filter(([k])=>k!=='dxf'||!register).map(([k,n,h,Icon])=><button className="project-row export-row" key={k} disabled={busy} onClick={()=>run(k,internal)}><Icon size={19}/><span><strong>{n}</strong><small>{h}</small></span><Download size={17}/></button>)}</div>
+    <div className="project-list">{types.filter(([k])=>k!=='dxf'||!register).map(([k,n,h,Icon])=><button className="project-row export-row" key={k} disabled={busy||k==='png'&&!sceneAvailable} onClick={()=>run(k,internal)}><Icon size={19}/><span><strong>{n}</strong><small>{h}</small></span><Download size={17}/></button>)}</div>
     {busy&&<p className="hint">Формирование файла…</p>}
   </Modal>
 }

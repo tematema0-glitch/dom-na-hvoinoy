@@ -1,3 +1,4 @@
+import { captureScenePng } from './sceneCapture'
 import { projectedPipeLink } from './pipePick'
 import { aroundPivot, unitOrientation, yaw, type Orientation } from './orientation'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -96,7 +97,7 @@ export function Scene(props:Props){
     const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
     const env=pmrem.fromScene(room,.05);room.dispose()
     stage.environment=env.texture;stage.environmentIntensity=.87
-    let frameID=0,previewID=0,contextLost=false,active=true,w=1,h=1,ratio=1,span=5.7
+    let frameID=0,previewID=0,contextLost=false,contextEpoch=0,active=true,w=1,h=1,ratio=1,span=5.7
     const project=(p:Vec)=>{
       const v=vec(p).project(camera)
       return [(v.x+1)*w/2,(1-v.y)*h/2,v.z] as const
@@ -253,7 +254,7 @@ export function Scene(props:Props){
     }
     transform.addEventListener('change',draw)
     transform.addEventListener('objectChange',()=>{
-      if(!transform.object||performance.now()-previewAt<75)return
+      if(contextLost||!transform.object||performance.now()-previewAt<75)return
       previewAt=performance.now()
       const next=proposal(transform.object)
       if(!next)return
@@ -280,7 +281,7 @@ export function Scene(props:Props){
           object.quaternion.copy(original.quaternion)
           original=undefined
         }
-        if(next)ref.current.onTransform(next.id,next.at,next.angle,next.orientation)
+        if(next&&!contextLost)ref.current.onTransform(next.id,next.at,next.angle,next.orientation)
       }
       draw()
     })
@@ -493,6 +494,7 @@ export function Scene(props:Props){
       if(!previewID)previewID=requestAnimationFrame(preview)
     }
     const down=(e:PointerEvent)=>{
+      if(contextLost||renderer.getContext().isContextLost())return
       if(controller.handled(e)){press=undefined;return}
       press={x:e.clientX,y:e.clientY};moved=false
       if(e.pointerType==='touch'){
@@ -514,13 +516,13 @@ export function Scene(props:Props){
     }
     const updateTranslationSnap=(e:PointerEvent)=>transform.setTranslationSnap(!e.altKey&&ref.current.step?ref.current.step/1000:null)
     const move=(e:PointerEvent)=>{
-      if(ref.current.mode!=='pipe'||touches.size>1||e.pointerType==='touch'&&!stroke||stroke?.cancel)return
+      if(contextLost||ref.current.mode!=='pipe'||touches.size>1||e.pointerType==='touch'&&!stroke||stroke?.cancel)return
       if(stroke&&stroke.id===e.pointerId&&Math.hypot(e.clientX-stroke.x,e.clientY-stroke.y)>12)stroke.drag=true
       schedulePreview(e.clientX,e.clientY,e.pointerType==='touch',e.altKey)
     }
     const up=(e:PointerEvent)=>{
       touches.delete(e.pointerId)
-      if(controller.handled(e)||e.button!==0)return
+      if(contextLost||renderer.getContext().isContextLost()||controller.handled(e)||e.button!==0)return
       const {mode,onPick,onRoute,plane=defaultPlane}=ref.current
       if(mode==='pipe'){
         if(stroke?.id!==e.pointerId)return
@@ -542,7 +544,7 @@ export function Scene(props:Props){
     const leave=()=>{if(!stroke){resetGhost();draftGuide.visible=true}}
     const menu=(e:MouseEvent)=>{
       e.preventDefault()
-      if(ref.current.mode==='pipe')return
+      if(contextLost||ref.current.mode==='pipe')return
       const q=pick(e.clientX,e.clientY,false,false,false,true)
       if(q.links?.length||q.branch||q.part||q.id)ref.current.onPick({...q,context:true})
     }
@@ -562,9 +564,14 @@ export function Scene(props:Props){
     canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('pointerleave',leave);canvas.addEventListener('contextmenu',menu)
     const lose=(e:Event)=>{
       e.preventDefault()
-      contextLost=true
+      contextLost=true;contextEpoch++
       cancelAnimationFrame(frameID);frameID=0
-      cancelAnimationFrame(previewID);previewID=0
+      const captured=new Set(touches)
+      if(stroke)captured.add(stroke.id)
+      stroke=undefined;press=undefined;hover=undefined;touches.clear()
+      resetGhost();draftGuide.visible=true
+      if(transform.dragging)transform.pointerUp(null)
+      for(const id of captured)if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
       controller.end()
       ref.current.onError('Соединение с графическим процессором потеряно.')
     }
@@ -590,14 +597,19 @@ export function Scene(props:Props){
         else camera.position.copy(v.clone().add(offset.setLength(Math.max(extent*3.9/1000,1.5))))
         controls.update();cameraMoved()
       },
-      png:()=>new Promise((resolve,reject)=>{
-        const was=[guides.visible,ports.visible,draftGuide.visible,ghost.visible]
-        guides.visible=ports.visible=draftGuide.visible=ghost.visible=false
-        renderer.render(stage,camera)
-        canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG недоступен')),'image/png')
-        ;[guides.visible,ports.visible,draftGuide.visible,ghost.visible]=was
-        draw()
-      }),
+      png:()=>{
+        const epoch=contextEpoch
+        const canCapture=()=>active&&!contextLost&&epoch===contextEpoch&&!renderer.getContext().isContextLost()&&canvas.width>0&&canvas.height>0
+        const visible=[guides.visible,ports.visible,draftGuide.visible,ghost.visible]
+        const restoreVisibility=()=>{[guides.visible,ports.visible,draftGuide.visible,ghost.visible]=visible;draw()}
+        return captureScenePng(canCapture,()=>{
+          guides.visible=ports.visible=draftGuide.visible=ghost.visible=false
+          try{renderer.render(stage,camera)}catch(error){restoreVisibility();throw error}
+          if(!canCapture())restoreVisibility()
+        },done=>{
+          try{canvas.toBlob(done,'image/png')}finally{restoreVisibility()}
+        })
+      },
 
     })
     return ()=>{
