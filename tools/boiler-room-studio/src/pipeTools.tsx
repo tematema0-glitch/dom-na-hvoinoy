@@ -22,8 +22,8 @@ const modes=[
   {value:'manual',label:'Вручную'},{value:'auto',label:'Авто'},{value:'via',label:'Через точки'},{value:'parallel',label:'Параллельно'}
 ] as const
 
-export function PipeRibbon({p,draft,plane,setPlane,diameter,setDiameter,undo,finish,cancel,details,more,press,rewrite,append}:{
-  rewrite:(pipe:Pipe)=>void;append?:(pipe:Pipe)=>void;
+export function PipeRibbon({p,draft,throughStart,plane,setPlane,diameter,setDiameter,undo,finish,cancel,details,more,press,rewrite,append}:{
+  throughStart?:boolean;rewrite:(pipe:Pipe)=>void;append?:(pipe:Pipe)=>void;
   p:Project;draft:Pipe;plane:Workplane;setPlane:(w:Workplane)=>void;diameter:number;setDiameter:(n:number)=>void;undo:()=>void;finish:()=>void;cancel:()=>void;details:()=>void;more:boolean;press:()=>void
 }){
   const options=diametersFor(p)
@@ -50,6 +50,7 @@ export function PipeRibbon({p,draft,plane,setPlane,diameter,setDiameter,undo,fin
         {choices.map((c,i)=><option key={i} value={i}>{c.label} · {fmt(c.length)} мм · {c.fittings} фит.</option>)}
       </select>:<span>{plane.mode==='via'?'Укажите точки пути':plane.mode==='parallel'?
         (plane.count??2)+' трубы · '+fmt(plane.gap??100)+' мм':plane.mode==='auto'?'Выберите два патрубка':'Укажите поворот'}</span>}
+      {throughStart&&<span title="Глубину можно изменить в параметрах трассы">По торцу</span>}
       {canExtend&&<button className="subtle" type="button" onClick={()=>setPrecise(!precise)} aria-pressed={precise}>Длина</button>}
     </div>
     {choice&&(choice.service||choice.provisional)&&<div className="routing-notice">

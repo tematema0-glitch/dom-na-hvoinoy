@@ -39,6 +39,29 @@ export function workplane(p:Project,c:Workplane):Plane {
   const n=cross(u,v)
   return {origin:add([0,c.kind==='custom'?c.height:0,0],mul(n,c.depth)),u,v,n}
 }
+/** A contextual manual route uses a plane through the actual connector/pipe end.
+ * Prefer the current plane where both its view and terminal direction allow it.
+ * Never move committed points or change the camera to get a drawable plane. */
+export function workplaneAtRouteStart(p:Project,preferred:Workplane,at:Vec,direction:Vec,viewNormal:Vec):Workplane{
+  const tangent=norm(direction),facing=norm(viewNormal)
+  const normal=(config:Workplane)=>workplane(p,config).n
+  const suitable=(config:Workplane)=>Math.abs(dot(normal(config),tangent))<1e-7
+  const facingScore=(config:Workplane)=>Math.abs(dot(normal(config),facing))
+  let chosen=preferred.kind==='floor'&&Math.abs(at[1])>1e-7?{...preferred,kind:'xz' as const}:preferred
+  if(!suitable(chosen)||facingScore(chosen)<.05){
+    const options=[chosen,...(['xy','xz','yz'] as const).map(kind=>({...preferred,kind}))]
+    const projected=sub(facing,mul(tangent,dot(facing,tangent)))
+    if(length(projected)>.05){
+      const n=norm(projected)
+      options.push({...preferred,kind:'custom',yaw:Math.atan2(-n[0],n[2])*180/Math.PI,tilt:Math.asin(clamp(n[1],-1,1))*180/Math.PI})
+    }
+    chosen=options.filter(suitable).sort((a,b)=>facingScore(b)-facingScore(a))[0]??chosen
+  }
+  if(chosen.kind==='floor')return {...chosen,mode:'manual'}
+  if(chosen.kind==='xz'||chosen.kind==='horizontal')return {...chosen,mode:'manual',height:at[1]}
+  const frame=workplane(p,{...chosen,depth:0})
+  return {...chosen,mode:'manual',depth:dot(sub(at,frame.origin),frame.n)}
+}
 export function snapOnPlane(at:Vec,plane:Plane,step:number){
   if(!step)return at
   const q=sub(at,plane.origin)

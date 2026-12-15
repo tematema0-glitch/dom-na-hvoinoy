@@ -4,7 +4,7 @@ import { insertTee } from "../src/teePlacement"
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, portAt, resolveDimensionPoint, uid } from '../src/model'
-import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane } from '../src/routing'
+import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane, workplaneAtRouteStart } from '../src/routing'
 import { buildTopology } from '../src/topology'
 import { check } from '../src/validation'
 import { adjustSlope, bypassRun, deleteRun, inlineFromItem, moveEquipment, reroute, shiftRun, splitRouteAt } from '../src/routeEdits'
@@ -367,4 +367,35 @@ test('Проекция врезки учитывает отступы от то�
   assert.ok(Math.abs(perspective!.fraction-.35)<1e-9)
   assert.equal(projectedPipeLink([50,9],{xy:[0,0]},{xy:[100,0]},link,.8,8),undefined)
   assert.equal(projectedPipeLink([0,0],{xy:[0,0]},{xy:[0,0]},link,.8,8),undefined)
+})
+
+test('Стартовая плоскость проходит через торец, не меняет направление и не трогает настройки свободной трубы',()=>{
+  const p=newProject()
+  const start:Vec=[1525,850,1000],base={...defaultPlane}
+  const cases:[typeof base,Vec,Vec,number][]=[
+    [base,[0,1,0],[0,0,1],1000],
+    [{...base,kind:'xy'},[1,0,0],[0,0,1],1000],
+    [{...base,kind:'yz'},[0,1,0],[1,0,0],1525],
+    [{...base,kind:'xz'},[1,0,0],[0,1,0],850],
+    [{...base,kind:'floor'},[0,0,1],[0,1,0],850],
+    [{...base,kind:'wall',wall:2},[0,1,0],[0,0,1],p.room.depth-1000],
+  ]
+  for(const [prev,direction,view,n] of cases){
+    const local=workplaneAtRouteStart(p,prev,start,direction,view),frame=workplane(p,local)
+    assert.ok(distance(projectToWorkplane(start,frame),start)<1e-6)
+    assert.ok(Math.abs(dot(direction,frame.n))<1e-6)
+    assert.equal(local.kind==='xz'?local.height:local.depth,n)
+  }
+  assert.deepEqual(base,defaultPlane)
+})
+test('Если плоскость не содержит направление, подбирается видимая; ось в глубину остаётся доступна численно',()=>{
+  const p=newProject(),start:Vec=[633,941,1170]
+  for(const [axis,view] of [[[1,1,1],[0,0,1]],[[0,0,1],[0,0,1]],[[0,1,0],[1,0,0]]] as [Vec,Vec][]){
+    const local=workplaneAtRouteStart(p,defaultPlane,start,axis,view),frame=workplane(p,local)
+    assert.ok(distance(projectToWorkplane(start,frame),start)<1e-6)
+    assert.ok(Math.abs(dot(axis,frame.n))<1e-6)
+    const inView=intersectWorkplane([start[0]+400*view[0],start[1]+400*view[1],start[2]+400*view[2]],view.map(n=>-n) as Vec,frame)
+    if(axis[2]===1&&axis[0]===0&&axis[1]===0)assert.equal(inView,undefined)
+    else assert.ok(inView)
+  }
 })
