@@ -142,6 +142,21 @@ export function dimensionReference(
   return {point}
 }
 
+/** Convert a saved, possibly reversed node pair to the current segment. */
+export function dimensionPipeLink(line:Pipe,ref:DimensionPipe):PipeLink|undefined{
+  let {segment,fraction}=ref
+  if(ref.nodes){
+    const [a,b]=ref.nodes,ids=matchingNodeIds(line)
+    segment=ids.findIndex((id,i)=>id===a&&ids[i+1]===b)
+    if(segment<0){
+      segment=ids.findIndex((id,i)=>id===b&&ids[i+1]===a)
+      if(segment<0)return
+      fraction=1-fraction
+    }
+  }
+  return {pipe:line.id,segment,fraction}
+}
+
 export function resolveDimensionPoint(p:Project,r:DimensionRef):Vec|undefined{
   if(r.unit){
     const u=p.units.find(q=>q.id===r.unit),a=u?.item.ports.find(q=>r.portId&&q.id===r.portId)
@@ -150,24 +165,14 @@ export function resolveDimensionPoint(p:Project,r:DimensionRef):Vec|undefined{
     return
   }
   if(r.pipe){
-    const {pipe,nodes,radial}=r.pipe
+    const {pipe,radial}=r.pipe
     const line=p.pipes.find(l=>l.id===pipe)
-    if(!line)return
-    let {segment,fraction}=r.pipe
-    if(nodes){
-      const ids=matchingNodeIds(line)
-      segment=ids.findIndex((id,i)=>id===nodes[0]&&ids[i+1]===nodes[1])
-      if(segment<0){
-        segment=ids.findIndex((id,i)=>id===nodes[1]&&ids[i+1]===nodes[0])
-        if(segment<0)return
-        fraction=1-fraction
-      }
-    }
-    const link=linkedPoint(p,{pipe,segment,fraction})
-    if(!link)return
+    const current=line&&dimensionPipeLink(line,r.pipe)
+    const link=current&&linkedPoint(p,current)
+    if(!line||!current||!link)return
     if(!radial)return link.at
     const direction=pipeRadial(link.a,link.b,radial)
-    const radius=segmentDiameter(line,segment)/2
+    const radius=segmentDiameter(line,current.segment)/2
     return direction?link.at.map((x,i)=>x+direction[i]*radius) as Vec:undefined
   }
   if(r.surface?.kind==='wall'){

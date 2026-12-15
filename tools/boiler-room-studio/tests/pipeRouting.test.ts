@@ -2,7 +2,7 @@ import { applyConstraints, axisLockConflict } from "../src/cadConstraints"
 import { insertTee } from "../src/teePlacement"
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, portAt, uid } from '../src/model'
+import { type Pipe, type Project, type Vec, anchorFor, anchored, catalog, distance, linkedPoint, makeSmartPipe, makeUnit, newProject, pipePoints, portAt, resolveDimensionPoint, uid } from '../src/model'
 import { defaultPlane, dot, intersectWorkplane, norm, offsetPath, projectToWorkplane, routeTo, sub, workplane } from '../src/routing'
 import { buildTopology } from '../src/topology'
 import { check } from '../src/validation'
@@ -267,4 +267,35 @@ test('Блокировка оси неведущего объекта запре
   assert.equal(applyConstraints(good,p),undefined)
   assert.deepEqual(good.units.map(u=>u.at),[[1200,970,1300],[2400,970,1300]])
   assert.deepEqual(p.units.map(u=>u.at),[[1200,900,1300],[2400,900,1300]])
+})
+
+test('Деление трубы сохраняет закреплённые осевые и радиальные размеры, включая обратную пару узлов',()=>{
+  const p=newProject()
+  const pipe=line([[600,850,1300],[3200,850,1300],[3200,850,2350]])
+  const [a,b,c]=pipe.nodeIds!
+  p.pipes.push(pipe)
+  p.dimensions=[
+    {id:'center',label:'До оси',a:{point:[0,0,0]},b:{point:[0,0,0],pipe:{pipe:pipe.id,segment:0,fraction:.25,nodes:[a,b]}}},
+    {id:'radial',label:'До наружной поверхности',a:{point:[0,0,0]},b:{point:[0,0,0],pipe:{pipe:pipe.id,segment:0,fraction:.25,nodes:[b,a],radial:[0,1,0]}}},
+    {id:'next',label:'Дальше по трассе',a:{point:[0,0,0]},b:{point:[0,0,0],pipe:{pipe:pipe.id,segment:1,fraction:.4,nodes:[b,c]}}},
+  ]
+  const original=p.dimensions.map(d=>resolveDimensionPoint(p,d.b))
+  const candidate=structuredClone(p)
+  assert.ok(splitRouteAt(candidate,candidate.pipes[0],0,.5))
+  assert.deepEqual(candidate.dimensions!.map(d=>resolveDimensionPoint(candidate,d.b)),original)
+  assert.deepEqual(candidate.dimensions!.map(d=>d.b.pipe?.segment),[0,1,2])
+  assert.equal(p.dimensions[0].b.pipe?.fraction,.25)
+})
+
+test('Обвод сохраняет привязку размера к оси в том же продольном сечении',()=>{
+  const p=newProject()
+  const pipe=line([[600,850,1300],[3200,850,1300]])
+  const nodes=pipe.nodeIds! as [string,string]
+  p.pipes.push(pipe)
+  p.dimensions=[{id:'center',label:'До оси',a:{point:[0,0,0]},b:{point:[1900,850,1300],pipe:{pipe:pipe.id,segment:0,fraction:.5,nodes}}}]
+  const next=structuredClone(p)
+  assert.ok(bypassRun(next,next.pipes[0],0,[0,1,0],300,350))
+  assert.equal(next.dimensions![0].b.pipe?.segment,2)
+  assert.deepEqual(resolveDimensionPoint(next,next.dimensions![0].b),[1900,1150,1300])
+  assert.deepEqual(resolveDimensionPoint(p,p.dimensions[0].b),[1900,850,1300])
 })

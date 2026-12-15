@@ -1,4 +1,4 @@
-import { type Anchor, type Pipe, type PipeLink, type Project, type Vec, anchorFor, anchored, distance, portVector, linkedPoint, pipePoints, segmentDiameter } from './model'
+import { type Anchor, type Pipe, type PipeLink, type Project, type Vec, anchorFor, anchored, dimensionPipeLink, resolveDimensionPoint, matchingNodeIds, distance, portVector, linkedPoint, pipePoints, segmentDiameter } from './model'
 import { type Fitting, type Network, planNetwork } from './engineering'
 import { portMatch } from './connections'
 
@@ -118,6 +118,23 @@ export function pipeRelinks(project:Project,source:Pipe,replacement:Pipe,resolve
     if(link?.pipe!==source.id)continue
     const old=linkedPoint(project,link)
     if(old){const at=old.at;l.points[end==='branchStart'?0:l.points.length-1]=at;l[end]=resolve(link,at)}
+  }
+  const ids=matchingNodeIds(replacement)
+  const oldIds=matchingNodeIds(source)
+  for(const dim of project.dimensions??[])for(const ref of [dim.a,dim.b]){
+    if(ref.pipe?.pipe!==source.id)continue
+    const old=dimensionPipeLink(source,ref.pipe)
+    const where=old&&linkedPoint(project,old)
+    if(!old||!where)continue
+    const point=resolveDimensionPoint(project,ref)
+    if(point)ref.point=point
+    const next=resolve(old,where.at)
+    if(!next||!ids[next.segment]||!ids[next.segment+1]){
+      // Retain the real old pair and the last visible position if it no longer exists.
+      ref.pipe.nodes??=[oldIds[old.segment],oldIds[old.segment+1]]
+      continue
+    }
+    ref.pipe={...ref.pipe,...next,nodes:[ids[next.segment],ids[next.segment+1]]}
   }
   const index=project.pipes.findIndex(pipe=>pipe.id===source.id)
   if(index>=0)project.pipes[index]=replacement

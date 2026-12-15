@@ -212,7 +212,7 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
         const n=Number(k.slice(5))
         return k===fittingNodeKey(pipe,i)?[]:[[/^node:[0-9]+$/.test(k)?'node:'+matchingNodeIds(pipe)[n]:k,v]]
       }))
-      pipeRelinks(p,pipe,next,old=>old.segment>i?{...old,segment:old.segment-1}:old)
+      pipeRelinks(p,pipe,next,old=>old.segment>i?{...old,segment:old.segment-1}:old.segment<i-1?old:undefined)
     })
   }
   return <fieldset disabled={locked}>

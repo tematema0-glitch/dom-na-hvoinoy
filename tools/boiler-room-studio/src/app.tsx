@@ -801,7 +801,7 @@ export default function App(){
         if(!fit)return notice('Для этого перехода не хватает места или изделия в пресс-системе')
         const clash=additionalWarnings(d).find(w=>w.kind==='collision')
         if(block&&clash)return notice(clash.text)
-        s.commit(p=>{p.pipes=d.pipes});setPartId(fit.id);setPanel(null);openRight()
+        s.commit(p=>{p.pipes=d.pipes;p.dimensions=d.dimensions});setPartId(fit.id);setPanel(null);openRight()
         notice(clash?.text??'Переход установлен')
       }}><Check size={16}/> Установить переход</button>
     </Modal>}

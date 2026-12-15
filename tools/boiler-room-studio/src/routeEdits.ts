@@ -160,7 +160,16 @@ export function bypassRun(p:Project,pipe:Pipe,i:number,direction:Vec,gap:number,
     [/^node:[0-9]+$/.test(k)?'node:'+ids[Number(k.slice(5))]:k,v]))
   updated.nodeIds.splice(i+1,0,...path.map(()=>uid()))
   for(const part of updated.inline??[])if(part.segment>i)part.segment+=path.length
-  pipeRelinks(p,pipe,updated,link=>link.segment>i?{...link,segment:link.segment+path.length}:link)
+  const run=distance(a,b)
+  pipeRelinks(p,pipe,updated,link=>{
+    if(link.segment<i)return link
+    if(link.segment>i)return {...link,segment:link.segment+path.length}
+    // Keep the axial station; the middle of the detour moves by the specified offset.
+    const position=Math.max(0,Math.min(run,run*link.fraction))
+    return position<=margin?{...link,fraction:position/margin}
+      :position>=run-margin?{...link,segment:i+4,fraction:(position-run+margin)/margin}
+      :{...link,segment:i+2,fraction:(position-margin)/(run-2*margin)}
+  })
   return updated
 }
 

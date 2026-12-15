@@ -60,11 +60,15 @@ export function PipeEditor({p,pipe,focus,onClose,commit}:Props){
   const routes=useMemo(()=>action==='route'?reroute(p,pipe):undefined,[p,pipe,action])
   const choices:RouteChoice[]=routes?.pipe?routeChoices(routes.pipe)??[]:[]
   const result=useMemo(()=>{
-    const next={...p,pipes:structuredClone(p.pipes)}
+    const next={...p,pipes:structuredClone(p.pipes),dimensions:structuredClone(p.dimensions)}
     let edited:Pipe|undefined
     let reason=''
     switch(action){
       case 'route':
+        if(p.dimensions?.some(d=>[d.a,d.b].some(ref=>ref.pipe?.pipe===pipe.id))){
+          reason='К трассе привязан размер. Для сохранения привязки измените отдельный участок.'
+          break
+        }
         edited=choices[option]?.pipe
         reason=routes?.reason??''
         break
@@ -93,8 +97,8 @@ export function PipeEditor({p,pipe,focus,onClose,commit}:Props){
   const actual=after.slice(1).reduce((length,v,j)=>length+distance(v,after[j]),0)
   const apply=()=>{
     if(!result.next||result.error)return
-    const pipes=result.next.pipes
-    commit(d=>d.pipes=pipes)
+    const {pipes,dimensions}=result.next
+    commit(d=>{d.pipes=pipes;d.dimensions=dimensions})
     onClose()
   }
   return <Modal title="Редактирование трассы" close={onClose} footer={<>
