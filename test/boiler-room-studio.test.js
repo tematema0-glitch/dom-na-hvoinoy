@@ -185,3 +185,32 @@ test('CAD accepts a compressed large archive without weakening owner and revisio
  assert.equal(old.status,200);
  assert.deepEqual(mock.archive,archive);
 });
+
+test('single-project sync preserves the rest of the archive and rejects stale writes',{skip:!database},async t=>{
+ const base=await runSite(t,database);
+ const cookie=await login(base);
+ const db=new pg.Pool({connectionString:database});
+ t.after(()=>db.end());
+ const initial={...archive,projects:[project,{...project,id:'leave-me',name:'Другая котельная'}],
+  versions:[{id:'cp',projectId:project.id,project}],preferences:{keep:'yes'}};
+ // The existing database test can leave a workspace row. This test runs
+ // against a disposable database and uses the next revision.
+ const prior=await db.query('SELECT revision FROM boiler_cad_workspace WHERE id=1').catch(()=>({rows:[]}));
+ const rev=prior.rows[0]?.revision??0;
+ const url=base+prefix+'/api/workspace';
+ const common={cookie,Origin:base,'X-Boiler-Room-Studio':'1','Content-Type':'application/json'};
+ const send=(path,method,body,more={})=>fetch(url+path,{method,headers:{...common,...more},body:JSON.stringify(body)});
+ assert.equal((await send('','PUT',{revision:rev,archive:initial})).status,200);
+ const copy={...project,id:'unique-copy',name:'Точная копия'};
+ assert.equal((await send('/projects','POST',{project:copy},{cookie:''})).status,401);
+ assert.equal((await send('/projects','POST',{project:copy},{Origin:'https://other.invalid'})).status,403);
+ assert.equal((await send('/projects','POST',{project:copy})).status,201);
+ assert.equal((await send('/projects','POST',{project:copy})).status,200);
+ assert.equal((await send('/projects','POST',{project:{...copy,name:'Conflict'}})).status,409);
+ const changed={...project,name:'Подтверждённое обновление'};
+ assert.equal((await send('/projects/'+project.id,'PUT',{revision:rev+1,project:changed})).status,409);
+ assert.equal((await send('/projects/'+project.id,'PUT',{revision:rev+2,project:changed})).status,200);
+ const remote=await (await fetch(url,{headers:{cookie}})).json();
+ assert.equal(remote.revision,rev+3);
+ assert.deepEqual(remote.archive,{...initial,projects:[changed,initial.projects[1],copy]});
+});

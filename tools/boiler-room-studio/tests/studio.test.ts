@@ -266,3 +266,4 @@ test('USDZ из модели формируется без WebGL и содерж
   assert.match(content,/metersPerUnit\s*=\s*1/)
   assert.ok(Object.keys(files).some(key=>key.startsWith('geometries/')))
 })
+import './pointEditor.test'

@@ -93,3 +93,17 @@
 @media(max-width:900px) and (orientation:landscape) and (max-height:500px){
   .studio2 .pipe-ribbon.ribbon-compact{max-width:calc(100% - 105px)}
 }
+
+/* The ribbon is outside the actual render surface on touch layouts. Both
+   the projected drawing and its hit targets use the reduced scene bounds. */
+.studio2 .viewport-frame{position:relative;display:grid;grid-template-rows:minmax(0,1fr);min-width:0;min-height:0}
+.studio2 .viewport-frame:has(.ribbon-compact) .live-pipe{bottom:68px}
+@media(max-width:900px){
+  .studio2 .viewport-frame{grid-template-rows:minmax(0,1fr) auto}
+  .studio2 .viewport-frame>.pipe-ribbon{
+    position:static;transform:none;justify-self:center;width:calc(100% - 13px);min-width:0;max-width:none;
+    max-height:34dvh;overflow:auto;overscroll-behavior:contain;margin:3px 0 5px;
+  }
+  .studio2 .viewport-frame>.pipe-ribbon.ribbon-compact{width:max-content;max-width:calc(100% - 13px)}
+  .studio2 .viewport-frame:has(.pipe-ribbon) .live-pipe{bottom:12px}
+}

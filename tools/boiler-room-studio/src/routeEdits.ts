@@ -114,13 +114,25 @@ export function deleteRun(p:Project,pipe:Pipe,segment:number):string|undefined{
     if(old?.pipe===pipe.id&&old.segment>segment)l[key]={...old,pipe:rightId,segment:old.segment-rightStart}
   }
 }
-export function shiftRun(p:Project,pipe:Pipe,i:number,offset:Vec):Pipe|undefined{
-  if(pipe.parallel||i<0||i>=pipe.points.length-1)return
-  if(i===0&&(pipe.start||pipe.branchStart)||i===pipe.points.length-2&&(pipe.end||pipe.branchEnd))return
-  const points=pipePoints(p,pipe)
-  for(const node of [i,i+1])points[node]=add(points[node],offset)
+export function setRoutePoints(p:Project,pipe:Pipe,points:Vec[]):Pipe|undefined{
+  const original=pipePoints(p,pipe)
+  if(pipe.parallel||points.length!==original.length||points.some(q=>q.some(v=>!Number.isFinite(v))))return
+  const last=points.length-1
+  if((pipe.start||pipe.branchStart)&&distance(points[0],original[0])>1e-6)return
+  if((pipe.end||pipe.branchEnd)&&distance(points[last],original[last])>1e-6)return
   if(points.slice(1).some((pt,j)=>distance(pt,points[j])<.6))return
   return {...pipe,points}
+}
+
+export function shiftRunRange(p:Project,pipe:Pipe,first:number,last:number,offset:Vec):Pipe|undefined{
+  if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last<first||last>=pipe.points.length-1)return
+  if(first===0&&(pipe.start||pipe.branchStart)||last===pipe.points.length-2&&(pipe.end||pipe.branchEnd))return
+  const points=pipePoints(p,pipe).map((pt,i)=>i>=first&&i<=last+1?add(pt,offset):pt)
+  return setRoutePoints(p,pipe,points)
+}
+
+export function shiftRun(p:Project,pipe:Pipe,i:number,offset:Vec):Pipe|undefined{
+  return shiftRunRange(p,pipe,i,i,offset)
 }
 
 export function adjustSlope(p:Project,pipe:Pipe,i:number,perMille:number):Pipe|undefined{

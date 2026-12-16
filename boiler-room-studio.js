@@ -94,13 +94,14 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   return res.json(result.rows[0] ?? {revision:0, archive:null});
  });
 
- router.put('/api/workspace', (req, res, next) => {
+ const checkWrite = (req, res, next) => {
   if (!sameOrigin(req, canonicalOrigin)) return res.status(403).json({error:'Запись разрешена из редактора'});
   if (!req.is('application/json', gzipType)) return res.status(415).json({error:'Ожидается JSON или архив gzip'});
   if (!pool) return unavailable(res);
   next();
- }, express.json({limit:maxBytes, inflate:false}),
- express.raw({type:gzipType, limit:maxCompressedBytes, inflate:false}), async (req, res) => {
+ };
+ const decodeWorkspace = [express.json({limit:maxBytes, inflate:false}),
+ express.raw({type:gzipType, limit:maxCompressedBytes, inflate:false}), async (req, res, next) => {
   let payload = req.body;
   if (req.is(gzipType)) {
    if (!Buffer.isBuffer(payload)) return res.status(400).json({error:'Некорректный архив gzip'});
@@ -113,7 +114,12 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
     return res.status(400).json({error:'Некорректный архив gzip'});
    }
   }
-  const {revision, archive} = payload ?? {};
+  req.body = payload;
+  next();
+ }];
+
+ router.put('/api/workspace', checkWrite, ...decodeWorkspace, async (req, res) => {
+  const {revision, archive} = req.body ?? {};
   if (!Number.isSafeInteger(revision) || revision < 0 || revision > 2147483646 || !validArchive(archive)) {
    return res.status(400).json({error:'Некорректный архив или версия проекта'});
   }
@@ -127,6 +133,47 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
     WHERE id = 1 AND revision = $2 RETURNING revision, updated_at AS "updatedAt"`, [JSON.stringify(archive), revision]);
   if (!result.rows.length) return res.status(409).json({error:'Архив изменился на другом устройстве'});
   res.json(result.rows[0]);
+ });
+
+ // These operations can only append one ID, or update the one project in a
+ // known workspace revision. No client archive or history is accepted here.
+ router.post('/api/workspace/projects', checkWrite, ...decodeWorkspace, async (req,res) => {
+  const candidate=req.body?.project;
+  if (!records([candidate],1,project) || !candidate.name.trim()) return res.status(400).json({error:'Некорректный проект'});
+  await ensureSchema();
+  const result=await pool.query(`
+   UPDATE boiler_cad_workspace
+   SET archive = jsonb_set(archive, '{projects}', (archive->'projects') || jsonb_build_array($1::jsonb)),
+       revision = revision + 1, updated_at = now()
+   WHERE id=1 AND revision < 2147483647 AND jsonb_array_length(archive->'projects') < 2000
+     AND NOT ((archive->'projects') @> jsonb_build_array(jsonb_build_object('id',$2::text)))
+   RETURNING revision, updated_at AS "updatedAt"`,[JSON.stringify(candidate),candidate.id]);
+  if (result.rows.length) return res.status(201).json({...result.rows[0],projectId:candidate.id});
+  // A retry after a lost response must not create another copy.
+  const prior=await pool.query(`
+   SELECT revision, updated_at AS "updatedAt" FROM boiler_cad_workspace
+   WHERE id=1 AND EXISTS (SELECT 1 FROM jsonb_array_elements(archive->'projects') AS j(item) WHERE item = $1::jsonb)`,[JSON.stringify(candidate)]);
+  if (prior.rows.length) return res.json({...prior.rows[0],projectId:candidate.id});
+  return res.status(409).json({error:'Копия не создана: такой идентификатор уже занят или архив заполнен'});
+ });
+
+ router.put('/api/workspace/projects/:id', checkWrite, ...decodeWorkspace, async (req,res) => {
+  const {revision,project:candidate}=req.body??{};
+  if (!Number.isSafeInteger(revision)||revision<1||revision>2147483646||
+      !records([candidate],1,project)||candidate.id!==req.params.id||!candidate.name.trim())
+    return res.status(400).json({error:'Некорректный проект или номер версии'});
+  await ensureSchema();
+  const result=await pool.query(`
+   UPDATE boiler_cad_workspace w
+   SET archive=jsonb_set(w.archive, ARRAY['projects', (
+     SELECT (n-1)::text FROM jsonb_array_elements(w.archive->'projects') WITH ORDINALITY AS j(item,n)
+     WHERE item->>'id'=$2
+   )], $1::jsonb), revision=w.revision+1, updated_at=now()
+   WHERE w.id=1 AND w.revision=$3
+     AND (w.archive->'projects') @> jsonb_build_array(jsonb_build_object('id',$2::text))
+   RETURNING revision, updated_at AS "updatedAt"`,[JSON.stringify(candidate),candidate.id,revision]);
+  if (!result.rows.length) return res.status(409).json({error:'Версия изменилась: повторите проверку проекта'});
+  return res.json({...result.rows[0],projectId:candidate.id});
  });
 
  router.use('/assets', express.static(path.join(assetDirectory, 'assets'), {index:false, fallthrough:false, cacheControl:false, etag:false, lastModified:false}));

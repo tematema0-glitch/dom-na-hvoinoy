@@ -42,7 +42,7 @@ import { TeeDialog } from './TeeDialog'
 import { insertTee, spinTee, teeCenter } from './teePlacement'
 
 const HouseEditor=lazy(()=>import('./houseEditor').then(m=>({default:m.HouseEditor})))
-type Panel='tree'|'guide'|'projects'|'library'|'export'|'settings'|'warnings'|'help'|'press'|'parallel'|'equipment'|'reducer'|null
+type Panel='tree'|'guide'|'projects'|'library'|'export'|'settings'|'warnings'|'help'|'press'|'parallel'|'equipment'|'reducer'|'project-sync'|null
 type ModePage='edit'|'schedule'|'drawings'|'scheme'|'house'|'floor'
 const tools=[['select','Выбор',MousePointer2,'V'],['move','Перемещение',Move,'M'],['rotate','Поворот',RotateCw,'R'],['pipe','Рисовать трубу',Waypoints,'P'],['insert','Встроить арматуру',Wrench,'A'],['measure','Измерение',Ruler,'D'],['pan','Панорамирование',Hand,'H']] as const
 const viewOptions:{value:View;label:string}[]=[{value:'iso',label:'Изометрия'},{value:'3d',label:'Свободный 3D'},{value:'top',label:'Сверху'},{value:'bottom',label:'Снизу'},{value:'front',label:'Спереди'},{value:'back',label:'Сзади'},{value:'left',label:'Слева'},{value:'right',label:'Справа'},{value:'wall',label:'Развёртка стены'}]
@@ -67,6 +67,30 @@ export default function App(){
   const s=useStore(),p=s.p
   const serverSync=useServerSync()
   const [selection,select]=useState<string[]>(()=>p.units[0]?[p.units[0].id]:[]),[page,setPage]=useState<ModePage>('edit'),[panel,setPanel]=useState<Panel>(null)
+  const [syncName,setSyncName]=useState('')
+  const [syncBusy,setSyncBusy]=useState(false)
+  const [syncMessage,setSyncMessage]=useState('')
+  const copyAttempt=useRef<Project|undefined>(undefined)
+  const openProjectSync=()=>{
+    setSyncName(p.name.slice(0,970)+' · копия')
+    setSyncMessage('')
+    copyAttempt.current=undefined
+    setPanel('project-sync')
+  }
+  async function saveSelectedProject(action:'current'|'copy'){
+    if(!serverSync.saveOne||syncBusy)return
+    const name=syncName.trim()
+    if(action==='copy'&&!name){setSyncMessage('Введите название копии.');return}
+    const copy=action==='copy'?(copyAttempt.current??={...structuredClone(withCamera(p)),id:uid(),name,created:Date.now(),updated:Date.now()}):undefined
+    setSyncBusy(true)
+    setSyncMessage('')
+    try{
+      await serverSync.saveOne(action,copy)
+      setSyncMessage(copy?'Сервер подтвердил создание «'+copy.name+'». Оригинал не изменён.':'Сервер подтвердил сохранение текущего проекта.')
+      copyAttempt.current=undefined
+    }catch(error){setSyncMessage(error instanceof Error?error.message:'Не удалось сохранить проект.')}
+    finally{setSyncBusy(false)}
+  }
   const [equipmentTab,setEquipmentTab]=useState<'body'|'ports'>('body')
   const [mode,setMode]=useState<Mode>('select'),[view,setView]=useState<View>('iso'),[wall,setWall]=useState(0)
   const [tab,setTab]=useState('catalog'),[left,setLeft]=useState(()=>window.innerWidth>900),[right,setRight]=useState(()=>window.innerWidth>1020),[toolbar,setToolbar]=useState(true),[status,setStatus]=useState(true),[room,setRoom]=useState(false)
@@ -666,6 +690,7 @@ export default function App(){
     const issues=additionalWarnings(preview)
     return (issues.find(w=>w.kind==='collision')??issues.find(w=>w.kind!=='unverified'))?.text
   },[preview,movePending])
+  const displayedWarnings=warnings.filter(w=>warningType==='all'||(warningType==='critical'?['collision','compatibility','geometry','missing'].includes(w.kind):w.kind===warningType))
   const cameraOptions=useMemo(()=>{
     const scene={...options,hiddenUnits}
     if(view==='wall')return {...scene,walls:options.walls==='none'?'none':'all',hiddenWalls:outline(p.room).map((_,i)=>i).filter(i=>i!==wall||options.hiddenWalls.includes(i))}
@@ -684,7 +709,7 @@ export default function App(){
             <button className="subtle" onClick={()=>setPanel('projects')}>Проекты и резервная копия</button>
           </div>
         </details>:<span role="status" className={'saved '+(s.storageError||serverSync.kind==='conflict'?'save-error':'')} title={serverSync.detail||s.storageError||'Изменения хранятся в этом браузере'}><i/>{hostedStudio&&serverSync.label!=='Сохранено локально'?serverSync.label:s.storageError?'Только в памяти':s.saving?'Сохранение…':'Сохранено локально'}</span>}
-        {serverSync.kind==='conflict'&&<button className="subtle cloud-conflict" onClick={serverSync.merge}>Сохранить обе версии</button>}
+        {serverSync.kind==='conflict'&&<button className="subtle cloud-conflict" onClick={openProjectSync}>Сохранить проект</button>}
       </div>
       <nav className="main-nav" aria-label="Рабочие разделы">
         <button className={page==='edit'?'active':''} onClick={()=>setPage('edit')}><Box size={16}/> <span>Котельная</span></button>
@@ -725,6 +750,7 @@ export default function App(){
       <div className={'workspace cad-workspace '+(!left||compact||options.presentation?'no-left ':'')+(!right||compact||options.presentation?'no-right':'')}
         style={{'--cad-left':panelWidth.left+'px','--cad-right':panelWidth.right+'px'} as CSSProperties}>
         {left&&!compact&&!options.presentation&&<CatalogPanel resize={<PanelResize side="left" width={panelWidth.left} resize={resizePanel}/>} p={p} library={s.library} onAdd={add} onLibrary={()=>setPanel('library')} close={()=>setLeft(false)} tab={tab} setTab={setTab} commit={s.commit}/>}
+        <div className="viewport-frame">
         <main className={'viewport '+(mode==='pipe'||mode==='measure'?'precision':'')}>
           <Scene p={preview} moveAxis={moveAxis} rotation={mode==='rotate'?rotation:undefined} cameraRevision={s.remoteGeneration} onRotationAngle={(axis,angle)=>setRotationReadout({axis,angle})} suspended={!!sceneError} onDimension={editDimension} onDimensionShift={shiftDimension} onPlace={onPlace} onView={setView} selected={selection} selectedPart={partId} options={cameraOptions} mode={mode} view={view} wall={wall}
             draft={draft} plane={activePlane} freePlacement={freeMovement} snaps={activeSnaps} drawDiameter={draft?.sketch?draft.diameter:diameter} step={activeStep} fine={fine} dark={dark} invalid={invalid} measurement={measure} surfaceMeasure={surfaceMeasure}
@@ -743,8 +769,6 @@ export default function App(){
           </div>
           {view==='wall'&&<div className="wall-view"><Select label="Стена" value={String(wall)} options={outline(p.room).map((_,i)=>({value:String(i),label:'Стена '+(i+1)}))} onChange={v=>setWall(+v)}/></div>}
           {mode==='pipe'&&draft&&<><div className="route-state"><Waypoints size={15}/><span>{draft.sketch?(draftEnded?'Конец выбран · сохраните линию':path.length?fmt(total)+' мм по оси · выберите точку':'Эскиз · выберите начало на патрубке или плане'):!path.length?'Укажите начало на плоскости, патрубке или торце':draftEnded?'Конечная точка выбрана':`Ø${diameter} · ${fmt(total)} мм · можно выбрать следующую точку`}</span></div>
-          <PipeRibbon toggleSketch={p.pipes.some(l=>l.id===draft.id)?undefined:toggleSketch} throughStart={!!localPlane&&!explicitPlane.current} rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={draft.sketch?activePlane:plane} setPlane={setPlane} diameter={draft.sketch?draft.diameter:diameter} setDiameter={setDiameter}
-            undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={toggleRouteDetails} more={right} press={()=>setPanel('press')}/>
           </>}
           {(mode==='select'||mode==='move')&&selectedUnit&&!options.presentation&&<div className="cad-mobile-context" aria-label="Действия с оборудованием">
             <IconButton label="Пространственный поворот" onClick={()=>focus('rotate')}><RotateCw size={18}/></IconButton>
@@ -843,6 +867,9 @@ export default function App(){
             <div className="view-buttons"><IconButton label="Режим отображения" onClick={()=>setPanel('settings')}><Layers3 size={17}/></IconButton><i className="divider"/><IconButton label="Фокус на выбранном" disabled={!selection.length} onClick={focusSelected}><Crosshair size={16}/></IconButton><IconButton label="Уменьшить" onClick={()=>zoom(.84)}><Minus size={17}/></IconButton><IconButton label="Увеличить" onClick={()=>zoom(1.19)}><Plus size={17}/></IconButton><IconButton label="Вписать сцену (F)" onClick={frame}><Maximize size={16}/></IconButton></div>
           </div>
         </main>
+          {mode==='pipe'&&draft&&<PipeRibbon toggleSketch={p.pipes.some(l=>l.id===draft.id)?undefined:toggleSketch} throughStart={!!localPlane&&!explicitPlane.current} rewrite={setDraft} append={replaceDraft} p={p} draft={draft} plane={draft.sketch?activePlane:plane} setPlane={setPlane} diameter={draft.sketch?draft.diameter:diameter} setDiameter={setDiameter}
+            undo={rollbackDraft} finish={finishPipe} cancel={cancelPipe} details={toggleRouteDetails} more={right} press={()=>setPanel('press')}/>}
+        </div>
         {right&&!compact&&!options.presentation&&<Inspector resize={<PanelResize side="right" width={panelWidth.right} resize={resizePanel}/>} p={p} selection={selection} commit={guardedChange} transform={transform} duplicate={duplicate} remove={remove} close={()=>setRight(false)} roomMode={room} title={routing?'Параметры трассы':!room&&selectedPipe?'Свойства трубы':undefined} notice={notice} configure={tab=>{setEquipmentTab(tab??'body');setPanel('equipment')}} routeFrom={startAtPort} spin={(u,n)=>{const q=spinTee(u,n);transform(q.id,q.at,q.angle,q.orientation,n)}}>
           {mode==='pipe'&&draft?<DraftFields p={p} draft={draft} plane={draft.sketch?activePlane:plane} setPlane={setPlane} d={diameter} setD={setDiameter}
             commit={fn=>setDraft(l=>{if(!l)return;const x=structuredClone(l);fn(x);return x})} rewrite={replaceDraft} routePoint={routePoint} finish={finishPipe}/>:
@@ -949,10 +976,17 @@ export default function App(){
       <label className="toggle-row">Тёмная тема<input type="checkbox" checked={dark} onChange={e=>setDark(e.target.checked)}/></label>
       <label className="toggle-row">Высокое качество<input type="checkbox" checked={fine} onChange={e=>setFine(e.target.checked)}/></label>
     </Modal>}
+    {panel==='project-sync'&&<Modal title="Сохранение одного проекта" close={()=>{if(!syncBusy)setPanel(null)}}>
+      <p className="hint">Остальные проекты и история на сервере не меняются. Если этот проект изменили на другом устройстве, сохраните его под новым именем.</p>
+      <button className="subtle full" disabled={syncBusy} onClick={()=>void saveSelectedProject('current')}>Сохранить текущий проект</button>
+      <label className="field spaced"><span>Название серверной копии</span><input value={syncName} maxLength={1000} disabled={syncBusy||!!copyAttempt.current} onChange={e=>setSyncName(e.target.value)}/></label>
+      <button className="primary full spaced" disabled={syncBusy||!syncName.trim()} onClick={()=>void saveSelectedProject('copy')}>{syncBusy?'Сохранение…':'Сохранить копию проекта'}</button>
+      {syncMessage&&<p role="status">{syncMessage}</p>}
+    </Modal>}
     {panel==='warnings'&&<Modal title="Контроль проекта" close={()=>setPanel(null)} wide>
       <Select label="Показать" value={warningType} options={[{value:'critical',label:'Физические и соединения'},{value:'all',label:'Все замечания'},{value:'collision',label:'Физические коллизии'},{value:'open',label:'Свободные подключения'},{value:'service',label:'Обслуживание'},{value:'tool',label:'Монтажный инструмент'},{value:'unverified',label:'Неподтверждённые размеры'}]} onChange={setWarningType}/>
-      <div className="split"><p className="hint">{warnings.length?fmt(warnings.length)+' предупреждений':'Конфликты в геометрии не найдены'}</p>{highlight&&<button className="subtle" onClick={()=>setHighlight(false)}>Снять подсветку</button>}</div>
-      <div className="project-list">{warnings.filter(w=>warningType==='all'||(warningType==='critical'?['collision','compatibility','geometry','missing'].includes(w.kind):w.kind===warningType)).map((w,i)=><button key={i} className="project-row export-row" onClick={()=>{select([w.id]);focus('select');setPage('edit');openRight();setPanel(null);if(w.at)api.current?.focus(w.at)}}><TriangleAlert size={17}/><strong>{w.text}</strong></button>)}</div>
+      <div className="split"><p className="hint">{displayedWarnings.length?'Показано '+fmt(displayedWarnings.length)+' из '+fmt(warnings.length):warningType==='collision'?'Физические коллизии не найдены':'По этому фильтру замечаний нет'}</p>{highlight&&<button className="subtle" onClick={()=>setHighlight(false)}>Снять подсветку</button>}</div>
+      <div className="project-list">{displayedWarnings.map((w,i)=><button key={i} className="project-row export-row" onClick={()=>{select([w.id]);focus('select');setPage('edit');openRight();setPanel(null);if(w.at)api.current?.focus(w.at)}}><TriangleAlert size={17}/><strong>{w.text}</strong></button>)}</div>
     </Modal>}
     {panel==='help'&&<Modal title="Управление сценой" close={()=>setPanel(null)}><div className="help-list">
       <p><b>Обзор</b><span>Перетаскивание · вращение. Правая кнопка · сдвиг. Колесо · приближение.</span></p>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { backupArchive, readStudioSetting, useStore, writeStudioSetting, type Archive } from './storage'
-import { uid } from './model'
+import { uid, type Project } from './model'
 import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail } from './syncProtocol'
 
 export const hostedStudio = import.meta.env.VITE_BRS_SERVER_SYNC === 'true'
@@ -8,7 +8,7 @@ const root = '/admin/boiler-room-studio/'
 const endpoint = root+'api/workspace'
 const markerKey = 'boiler-cad-server-revision'
 const conflictKey = 'boiler-cad-server-conflict'
-type Marker = {revision:number; fingerprint:string}
+type Marker = {revision:number; fingerprint:string; projects?:[string,string][]}
 type ServerArchive = {revision:number; archive:Archive|null}
 type Conflict = {at:number; archive:Archive}
 type SyncStatus = {label:string; kind:'local'|'sending'|'synced'|'offline'|'error'|'conflict'; detail?:string}
@@ -29,9 +29,28 @@ function capture():Archive{
 async function fingerprint(a:Archive){
   const canonical={...a,projects:ordered(a.projects),library:ordered(a.library),versions:ordered(a.versions),
     templates:ordered(a.templates),installerProfiles:ordered(a.installerProfiles??[])}
-  const bytes=new TextEncoder().encode(stable(canonical))
-  const hash=await crypto.subtle.digest('SHA-256',bytes)
+  return hashValue(canonical)
+}
+async function hashValue(value:unknown){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(value)))
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+}
+const projectMarks=(projects:Project[])=>Promise.all(projects.map(async p=>[p.id,await hashValue(p)] as [string,string]))
+async function writeProject(project:Project,revision?:number){
+  const copy=revision===undefined
+  const body=await encodeWorkspaceSave({project,revision})
+  const controller=new AbortController()
+  const timer=window.setTimeout(()=>controller.abort(),25000)
+  try{
+    const response=await fetch(endpoint+'/projects'+(copy?'':'/'+encodeURIComponent(project.id)),{
+      method:copy?'POST':'PUT',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+      headers:{'Content-Type':body.type,'X-Boiler-Room-Studio':'1'},body})
+    if(response.status===409)throw new Error('В это время серверная версия изменилась или копия уже была создана. Проверьте список проектов.')
+    if(!response.ok)throw new Error(syncHttpDetail(response.status))
+    const result=await response.json()
+    if(result?.projectId!==project.id||!Number.isSafeInteger(result?.revision)||result.revision<1||
+      revision!==undefined&&result.revision!==revision+1)throw new Error('Сервер не подтвердил запись выбранного проекта.')
+  }finally{clearTimeout(timer)}
 }
 function preserveBoth(server:Archive,device:Archive):Archive{
   const copyIds=new Map<string,string>()
@@ -84,35 +103,35 @@ async function request(method:'GET'|'PUT',body?:{revision:number;archive:Archive
 function startSync(report:(status:SyncStatus)=>void){
   let marker:Marker|undefined,loaded=false,inFlight=false,stopped=false,again=false,paused=false
   let timer:number|undefined
-  const acknowledge=async(revision:number,signature:string)=>{
-    const next={revision,fingerprint:signature}
+  const acknowledge=async(revision:number,signature:string,projects:Project[])=>{
+    const next:Marker={revision,fingerprint:signature,projects:await projectMarks(projects)}
     await writeStudioSetting(markerKey,next)
     marker=next
   }
   const conflict=async(archive:Archive)=>{
     await writeStudioSetting(conflictKey,{at:Date.now(),archive} satisfies Conflict)
     paused=true
-    report({label:'Конфликт версий',kind:'conflict',detail:'Локальный архив сохранён. Объединение оставит обе копии изменённых проектов.'})
+    report({label:'Конфликт версий',kind:'conflict',detail:'Локальные правки сохранены. Можно отправить только текущий проект, не объединяя архив.'})
   }
   const schedule=(delay=650)=>{
     clearTimeout(timer)
     if(!stopped)timer=window.setTimeout(()=>void flush(),delay)
   }
-  async function flush(merge=false){
-    if(stopped||!useStore.getState().ready||paused&&!merge)return
+  async function flush(){
+    if(stopped||!useStore.getState().ready||paused)return
     if(inFlight){again=true;return}
     if(!navigator.onLine){report({label:'Без соединения · локально',kind:'offline'});return}
     inFlight=true
     try{
       if(!loaded){marker=await readStudioSetting<Marker>(markerKey);loaded=true}
-      const remote=await request('GET',undefined,merge?undefined:marker?.revision)
+      const remote=await request('GET',undefined,marker?.revision)
       if(!remote)throw new Error('Сервер вернул неизвестную версию')
       if(stopped)return
       const device=capture(), signature=await fingerprint(device)
       if(remote.archive&&remote.revision!==marker?.revision){
         const remoteSignature=await fingerprint(remote.archive)
         if(remoteSignature===signature){
-          await acknowledge(remote.revision,signature)
+          await acknowledge(remote.revision,signature,device.projects)
           paused=false
           report({label:'Сохранено на сервере',kind:'synced'})
           return
@@ -122,8 +141,7 @@ function startSync(report:(status:SyncStatus)=>void){
           !device.versions.length&&!device.library.length&&!device.templates.length&&!device.installerProfiles?.length
         const localProjects=new Map(device.projects.map(p=>[p.id,p]))
         const overlaps=remote.archive.projects.some(p=>localProjects.has(p.id)&&stable(p)!==stable(localProjects.get(p.id)))
-        if(!merge&&!unchanged&&(marker||overlaps)){await conflict(device);return}
-        if(merge)await writeStudioSetting(conflictKey,{at:Date.now(),archive:device} satisfies Conflict)
+        if(!unchanged&&(marker||overlaps)){await conflict(device);return}
         // Adopt only if the workspace did not change while checking the response.
         const current=capture()
         if(stable(current)!==stable(device)){again=true;return}
@@ -135,7 +153,7 @@ function startSync(report:(status:SyncStatus)=>void){
         // The freshly seeded local demo is kept, without writing a server revision just for opening another device.
         const baseline=freshDemo||unchanged?capture():null
         await saving
-        await acknowledge(remote.revision,baseline?await fingerprint(baseline):remoteSignature)
+        await acknowledge(remote.revision,baseline?await fingerprint(baseline):remoteSignature,(baseline??remote.archive).projects)
         paused=false
         again=true
         return
@@ -145,11 +163,11 @@ function startSync(report:(status:SyncStatus)=>void){
         report({label:'Сохранено на сервере',kind:'synced'})
         return
       }
-      if(marker&&remote.revision===0&&!merge){await conflict(device);return}
+      if(marker&&remote.revision===0){await conflict(device);return}
       report({label:'Сохранение на сервере…',kind:'sending'})
       const accepted=await request('PUT',{revision:remote.revision,archive:device})
       if(!accepted){await conflict(capture());return}
-      await acknowledge(accepted.revision,signature)
+      await acknowledge(accepted.revision,signature,device.projects)
       paused=false
       report({label:'Сохранено на сервере',kind:'synced'})
     }catch(error){
@@ -178,8 +196,44 @@ function startSync(report:(status:SyncStatus)=>void){
   document.addEventListener('visibilitychange',hide)
   const poll=window.setInterval(()=>{if(!document.hidden)refocus()},30000)
   schedule(0)
+  async function saveOne(action:'copy'|'current',copy?:Project){
+    if(inFlight||!paused)throw new Error('Дождитесь проверки синхронизации.')
+    inFlight=true
+    try{
+      const device=capture()
+      const current=device.projects.find(p=>p.id===device.active)
+      if(!current)throw new Error('Не выбран проект.')
+      await writeStudioSetting(conflictKey,{at:Date.now(),archive:device} satisfies Conflict)
+      if(action==='copy'){
+        if(!copy)throw new Error('Не подготовлена копия.')
+        await writeProject(copy)
+        return
+      }
+      const remote=await request('GET')
+      const server=remote?.archive?.projects.find(p=>p.id===current.id)
+      if(!remote?.archive)throw new Error('Серверный архив недоступен. Локальная версия сохранена.')
+      if(!server){
+        if(!marker?.projects||new Map(marker.projects).has(current.id))
+          throw new Error('Нельзя подтвердить, что этого проекта раньше не было на сервере. Сохраните копию.')
+        await writeProject(current)
+        return
+      }
+      const currentHash=await hashValue(current),serverHash=await hashValue(server)
+      if(currentHash===serverHash)return
+      if(new Map(marker?.projects??[]).get(current.id)!==serverHash)
+        throw new Error('На сервере есть другая версия именно этого проекта или нельзя подтвердить исходную. Сохраните копию.')
+      await writeProject(current,remote.revision)
+      if(marker){
+        const projects=new Map(marker.projects)
+        projects.set(current.id,currentHash)
+        const next:Marker={...marker,projects:[...projects]}
+        await writeStudioSetting(markerKey,next)
+        marker=next
+      }
+    }finally{inFlight=false}
+  }
   return {
-    merge:()=>void flush(true),
+    saveOne,
     retry:()=>schedule(0),
     stop:()=>{
       stopped=true;clearTimeout(timer);clearInterval(poll);unsubscribe()
@@ -193,12 +247,12 @@ function startSync(report:(status:SyncStatus)=>void){
 }
 export function useServerSync(){
   const [status,setStatus]=useState(local)
-  const [retry,setRetry]=useState<{merge:()=>void;retry:()=>void}>()
+  const [retry,setRetry]=useState<{saveOne:(action:'copy'|'current',copy?:Project)=>Promise<void>;retry:()=>void}>()
   useEffect(()=>{
     if(!hostedStudio)return
     const sync=startSync(setStatus)
     setRetry(sync)
     return sync.stop
   },[])
-  return {...status,merge:retry?.merge,retry:retry?.retry}
+  return {...status,saveOne:retry?.saveOne,retry:retry?.retry}
 }

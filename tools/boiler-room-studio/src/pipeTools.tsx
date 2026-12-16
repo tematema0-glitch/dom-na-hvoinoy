@@ -208,6 +208,8 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
 }){
   const plan=network.routes.get(pipe.id)!,pts=plan.points, locked=p.layers.find(l=>l.id===pipe.layer)?.locked
   const [editing,setEditing]=useState<number>()
+  const [editingPoint,setEditingPoint]=useState<number>()
+  const editor=(editing!==undefined||editingPoint!==undefined)&&<PipeEditor p={p} pipe={pipe} commit={commit} focus={editing??-1} initialPoint={editingPoint} onClose={()=>{setEditing(undefined);setEditingPoint(undefined)}}/>
   const part=plan.fittings.find(f=>f.id===partId)
   const patch=(fn:(q:Pipe)=>void)=>commit(d=>{if(!locked)fn(d.pipes.find(l=>l.id===pipe.id)!)})
   const setD=(i:number,d:number)=>patch(q=>{const ds=pts.slice(1).map((_,j)=>segmentDiameter(q,j));ds[i]=d;q.diameters=ds;q.smart=true})
@@ -229,18 +231,20 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
     })
   }
   if(pipe.sketch)return <fieldset disabled={locked}>
+    {editor}
     <Section name="Эскизная линия">
       <div className="route-summary"><strong>{fmt(plan.geometricLength)} мм</strong><span>По оси трассы</span></div>
       <p className="hint">Фитинги и монтажные длины не рассчитаны. Линия не входит в закупку и раскрой.</p>
       <Txt label="Обозначение" value={pipe.label??''} placeholder="Эскизная линия" onChange={v=>patch(q=>q.label=v)}/>
       <Select label="Слой" value={pipe.layer} options={p.layers.filter(l=>!l.locked||l.id===pipe.layer).map(l=>({value:l.id,label:l.name}))} onChange={v=>patch(q=>q.layer=v)}/>
+      <button className="subtle full spaced" onClick={()=>setEditingPoint((pipe.start||pipe.branchStart)?1:0)}>Редактировать точки эскиза</button>
       {!pipe.end&&!pipe.branchEnd&&<button className="subtle full spaced" onClick={onContinue}>Продолжить от конца</button>}
       <button className="subtle full spaced" onClick={onCopy}>Копировать линию</button>
       <button className="subtle full spaced" onClick={remove}>Удалить линию</button>
     </Section>
   </fieldset>
   return <fieldset disabled={locked}>
-    {editing!==undefined&&<PipeEditor p={p} pipe={pipe} commit={commit} focus={editing} onClose={()=>setEditing(undefined)}/>}
+    {editor}
     <Section name={part?'Фитинг / арматура':'Трубопровод'}>
       {part?<PartFields part={part} p={p} pipe={pipe} patch={patch} clear={()=>choosePart()} notice={notice}/>:<>
         <div className="route-summary"><strong>{fmt(plan.geometricLength)} мм</strong><span>По оси трассы</span></div>
@@ -309,7 +313,7 @@ export function PipeInspector({p,pipe,network,commit,partId,choosePart,onParalle
         const side=i===0?'start':i===pts.length-1?'end':undefined
         const attached=side?(pipe[side]??pipe[side==='start'?'branchStart':'branchEnd']):undefined
         return <details className="detail" key={i}><summary>Точка {i+1} · {pt.map(fmt).join(' / ')}</summary>
-          {side&&attached?<button className="subtle full" onClick={()=>patch(q=>detachPipeEnd(p,q,side))}><Unplug size={15}/> Отсоединить</button>:<div className="triple">{pt.map((v,j)=><Num key={j} value={v} label={['X','Y','Z'][j]} onChange={n=>patch(q=>q.points[i][j]=n)}/>)}</div>}
+          {side&&attached?<button className="subtle full" onClick={()=>patch(q=>detachPipeEnd(p,q,side))}><Unplug size={15}/> Отсоединить</button>:<button className="subtle full" onClick={()=>setEditingPoint(i)}>Изменить координаты</button>}
           {!side&&<div className="paired">
             <button className="subtle" onClick={()=>patch(q=>{q.fittingsAt??={};q.fittingsAt[fittingNodeKey(q,i)]={kind:'coupler'}})}><Link2 size={15}/> Муфта</button>
             <button className="subtle" onClick={()=>removePoint(i)}><Trash2 size={15}/> Узел</button>
