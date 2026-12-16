@@ -49,3 +49,24 @@ export function parseSyncReply(value:unknown,method:'GET'|'PUT',expectedRevision
     throw new Error('Сервер не вернул ожидаемый архив.')
   return {revision,archive}
 }
+
+
+// Scope routine edits only when the acknowledged server workspace had exactly
+// these projects and the archive metadata (including version history) is unchanged.
+export function singleEditedProject(
+  baseline:readonly [string,string][]|undefined,
+  current:readonly [string,string][],
+  baselineMetadata:string|undefined,
+  metadata:string
+):string|null{
+  if(!baseline||!baselineMetadata||baselineMetadata!==metadata||baseline.length!==current.length)return null
+  const byId=new Map(baseline)
+  let changed:string|null=null
+  for(const [id,hash] of current){
+    if(!byId.has(id))return null
+    if(byId.get(id)===hash)continue
+    if(changed!==null)return null
+    changed=id
+  }
+  return changed
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail } from '../src/syncProtocol'
+import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail, singleEditedProject } from '../src/syncProtocol'
 
 test('серверное сохранение подтверждает только следующую ожидаемую версию',()=>{
   assert.deepEqual(parseSyncReply({revision:9},'PUT',8),{revision:9,archive:null})
@@ -36,4 +36,14 @@ test('large saves use lossless gzip and small saves stay JSON', async () => {
   assert.ok(compressed.size < 100000)
   const restored = await new Response(compressed.stream().pipeThrough(new DecompressionStream('gzip'))).text()
   assert.deepEqual(JSON.parse(restored),large)
+})
+
+test('scoped save applies only to one existing edited project and leaves workspace metadata alone',()=>{
+  const base:[string,string][]=[['p','one'],['q','two']]
+  assert.equal(singleEditedProject(base,[['q','two'],['p','three']],'meta','meta'),'p')
+  for(const rows of [base,[['p','three']],[['p','one'],['r','new']],[['p','three'],['q','four']]] as [string,string][][]){
+    assert.equal(singleEditedProject(base,rows,'meta','meta'),null)
+  }
+  assert.equal(singleEditedProject(base,[['p','three'],['q','two']],'meta','changed metadata'),null)
+  assert.equal(singleEditedProject(base,[['p','three'],['q','two']],undefined,'meta'),null)
 })

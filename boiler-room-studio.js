@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { promisify, TextDecoder } from 'node:util';
 import { gunzip } from 'node:zlib';
 import path from 'node:path';
+import { startCadBackup } from './boiler-room-backup.js';
 
 export const cadPath = '/admin/boiler-room-studio';
 const originHeader = 'x-boiler-room-studio';
@@ -63,6 +64,8 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   schema = undefined;
   throw error;
  });
+
+ startCadBackup({pool,ensureSchema});
 
  router.use(async (req, res, next) => {
   res.set({

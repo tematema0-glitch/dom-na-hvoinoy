@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
 import { backupArchive, readStudioSetting, useStore, writeStudioSetting, type Archive } from './storage'
 import { uid, type Project } from './model'
-import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail } from './syncProtocol'
+import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail, singleEditedProject } from './syncProtocol'
 
 export const hostedStudio = import.meta.env.VITE_BRS_SERVER_SYNC === 'true'
 const root = '/admin/boiler-room-studio/'
 const endpoint = root+'api/workspace'
 const markerKey = 'boiler-cad-server-revision'
 const conflictKey = 'boiler-cad-server-conflict'
-type Marker = {revision:number; fingerprint:string; projects?:[string,string][]}
+type Marker = {revision:number; fingerprint:string; metadata?:string; projects?:[string,string][]}
 type ServerArchive = {revision:number; archive:Archive|null}
 type Conflict = {at:number; archive:Archive}
 type SyncStatus = {label:string; kind:'local'|'sending'|'synced'|'offline'|'error'|'conflict'; detail?:string}
@@ -36,7 +36,11 @@ async function hashValue(value:unknown){
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
 }
 const projectMarks=(projects:Project[])=>Promise.all(projects.map(async p=>[p.id,await hashValue(p)] as [string,string]))
-async function writeProject(project:Project,revision?:number){
+function metadataMark(a:Archive){
+  const {projects:_,...metadata}=a
+  return hashValue(metadata)
+}
+async function writeProject(project:Project,revision?:number,returnConflict=false){
   const copy=revision===undefined
   const body=await encodeWorkspaceSave({project,revision})
   const controller=new AbortController()
@@ -45,11 +49,13 @@ async function writeProject(project:Project,revision?:number){
     const response=await fetch(endpoint+'/projects'+(copy?'':'/'+encodeURIComponent(project.id)),{
       method:copy?'POST':'PUT',credentials:'same-origin',cache:'no-store',signal:controller.signal,
       headers:{'Content-Type':body.type,'X-Boiler-Room-Studio':'1'},body})
+    if(response.status===409&&returnConflict)return null
     if(response.status===409)throw new Error('В это время серверная версия изменилась или копия уже была создана. Проверьте список проектов.')
     if(!response.ok)throw new Error(syncHttpDetail(response.status))
     const result=await response.json()
     if(result?.projectId!==project.id||!Number.isSafeInteger(result?.revision)||result.revision<1||
       revision!==undefined&&result.revision!==revision+1)throw new Error('Сервер не подтвердил запись выбранного проекта.')
+    return result.revision as number
   }finally{clearTimeout(timer)}
 }
 function preserveBoth(server:Archive,device:Archive):Archive{
@@ -103,8 +109,9 @@ async function request(method:'GET'|'PUT',body?:{revision:number;archive:Archive
 function startSync(report:(status:SyncStatus)=>void){
   let marker:Marker|undefined,loaded=false,inFlight=false,stopped=false,again=false,paused=false
   let timer:number|undefined
-  const acknowledge=async(revision:number,signature:string,projects:Project[])=>{
-    const next:Marker={revision,fingerprint:signature,projects:await projectMarks(projects)}
+  const acknowledge=async(revision:number,signature:string,archive:Archive,scopedBaseline=true)=>{
+    const next:Marker={revision,fingerprint:signature,projects:await projectMarks(archive.projects),
+      metadata:scopedBaseline?await metadataMark(archive):undefined}
     await writeStudioSetting(markerKey,next)
     marker=next
   }
@@ -131,7 +138,7 @@ function startSync(report:(status:SyncStatus)=>void){
       if(remote.archive&&remote.revision!==marker?.revision){
         const remoteSignature=await fingerprint(remote.archive)
         if(remoteSignature===signature){
-          await acknowledge(remote.revision,signature,device.projects)
+          await acknowledge(remote.revision,signature,device)
           paused=false
           report({label:'Сохранено на сервере',kind:'synced'})
           return
@@ -153,7 +160,7 @@ function startSync(report:(status:SyncStatus)=>void){
         // The freshly seeded local demo is kept, without writing a server revision just for opening another device.
         const baseline=freshDemo||unchanged?capture():null
         await saving
-        await acknowledge(remote.revision,baseline?await fingerprint(baseline):remoteSignature,(baseline??remote.archive).projects)
+        await acknowledge(remote.revision,baseline?await fingerprint(baseline):remoteSignature,baseline??remote.archive,!baseline)
         paused=false
         again=true
         return
@@ -165,9 +172,25 @@ function startSync(report:(status:SyncStatus)=>void){
       }
       if(marker&&remote.revision===0){await conflict(device);return}
       report({label:'Сохранение на сервере…',kind:'sending'})
+      if(marker&&remote.revision===marker.revision&&remote.revision>0&&marker.metadata){
+        const metadata=await metadataMark(device)
+        if(marker.metadata===metadata){
+          const marks=await projectMarks(device.projects)
+          const changedId=singleEditedProject(marker.projects,marks,marker.metadata,metadata)
+          const changed=changedId&&device.projects.find(p=>p.id===changedId)
+          if(changed){
+            const saved=await writeProject(changed,remote.revision,true)
+            if(saved===null){await conflict(capture());return}
+            await acknowledge(saved,signature,device)
+            paused=false
+            report({label:'Сохранено на сервере',kind:'synced'})
+            return
+          }
+        }
+      }
       const accepted=await request('PUT',{revision:remote.revision,archive:device})
       if(!accepted){await conflict(capture());return}
-      await acknowledge(accepted.revision,signature,device.projects)
+      await acknowledge(accepted.revision,signature,device)
       paused=false
       report({label:'Сохранено на сервере',kind:'synced'})
     }catch(error){
