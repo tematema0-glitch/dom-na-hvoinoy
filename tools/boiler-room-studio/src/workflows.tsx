@@ -1,5 +1,5 @@
-import { hostedStudio } from './serverSync'
-import { useMemo, useState } from 'react'
+import { getServerProject, hostedStudio, listServerProjects, openCheckedServerProject, type ServerProjectRow } from './serverSync'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Box, ClipboardList, Copy, Database, Download, File, FileDown, FilePlus, FileText, FolderOpen, History, Image, LayoutTemplate, Plus, Save, Trash2, Upload } from 'lucide-react'
 import { type Item, type Port, type Project, type Vec, demo, fmt, manufacturers, money, newProject, pipePoints, pName, port, templateNames, uid } from './model'
 import { captureAssembly, insertAssembly } from './assemblies'
@@ -81,6 +81,55 @@ export function LibraryDialog({close,add,notice}:{close:()=>void;add:(i:Item)=>v
   </Modal>
 }
 
+function ServerProjects({close,notice}:{close:()=>void;notice:(text:string)=>void}){
+  const [rows,setRows]=useState<ServerProjectRow[]>()
+  const [error,setError]=useState('')
+  const [action,setAction]=useState('')
+  const [retry,setRetry]=useState(0)
+  const activeRequest=useRef<AbortController|null>(null)
+  useEffect(()=>()=>activeRequest.current?.abort(),[])
+  useEffect(()=>{
+    let disposed=false
+    const controller=new AbortController()
+    setRows(undefined);setError('')
+    const timer=setTimeout(()=>controller.abort(),15000)
+    listServerProjects(controller.signal).then(result=>{
+      if(!controller.signal.aborted)setRows(result)
+    }).catch(e=>{if(!disposed){
+      setError(e?.name==='AbortError'?'Сервер не ответил на запрос списка.':e?.message||'Не удалось получить серверный список.')
+    }}).finally(()=>clearTimeout(timer))
+    return ()=>{disposed=true;clearTimeout(timer);controller.abort()}
+  },[retry])
+  async function respond(row:ServerProjectRow,asDownload=false){
+    if(activeRequest.current)return
+    setAction(row.id);setError('')
+    const controller=new AbortController();activeRequest.current=controller
+    const timer=setTimeout(()=>controller.abort(),15000)
+    try{
+      const project=await getServerProject(row.id,controller.signal)
+      if(controller.signal.aborted)return
+      if(asDownload){
+        const safe=project.name.replace(/[\\/:*?"<>|]/g,'-').slice(0,100)||'boiler-room-project'
+        download(JSON.stringify(project,null,2),safe+'.json','application/json')
+      }else{
+        openCheckedServerProject(project);close();notice('Проект открыт с сервера')
+      }
+    }catch(e){setError(e instanceof Error&&e.name!=='AbortError'?e.message:'Сервер не ответил на запрос проекта.')}
+    finally{clearTimeout(timer);activeRequest.current=null;setAction('')}
+  }
+  return <section aria-label="Серверные проекты">
+    <div className="dialog-actions left"><button className="subtle" disabled={!!action} onClick={()=>setRetry(x=>x+1)}>Обновить список с сервера</button></div>
+    <p className="hint">Открывает один проект с сервера, не заменяя локальные черновики.</p>
+    {error&&<p role="alert">{error}</p>}
+    {!rows&&!error&&<p role="status">Загружаю список с сервера…</p>}
+    {rows?.length===0&&<p className="hint">На сервере нет проектов.</p>}
+    <div className="project-list">{rows?.map(row=><div className="project-row" key={row.id}><FolderOpen size={20}/>
+      <button disabled={!!action} onClick={()=>void respond(row)}><strong>{row.name}</strong><small>{row.units} элементов · {new Date(row.updated).toLocaleString('ru-RU')}</small></button>
+      <button className="subtle" aria-label={'Скачать JSON: '+row.name} disabled={!!action} onClick={()=>void respond(row,true)}>JSON</button>
+    </div>)}</div>
+  </section>
+}
+
 export function ProjectsDialog({close,notice,selected}:{close:()=>void;notice:(v:string)=>void;selected:string[]}){
   const s=useStore()
   const [tab,setTab]=useState('projects')
@@ -90,7 +139,7 @@ export function ProjectsDialog({close,notice,selected}:{close:()=>void;notice:(v
   const open=(p:Project)=>{s.add(p);close()}
   const backup=()=>download(JSON.stringify(backupArchive(s),null,2),'boiler-room-backup.json','application/json')
   return <Modal title="Проекты" close={close} wide>
-    <div className="dialog-tabs">{[['projects','Мои объекты',FolderOpen],['versions','Версии',History],['templates','Шаблоны',LayoutTemplate]].map(([key,title,Icon])=>{
+    <div className="dialog-tabs project-tabs">{[['projects','Мои объекты',FolderOpen],['versions','Версии',History],['templates','Шаблоны',LayoutTemplate],...(hostedStudio?[['server','С сервера',Database]]:[])].map(([key,title,Icon])=>{
       const C=Icon as typeof FolderOpen
       return <button key={String(key)} className={tab===key?'current':''} onClick={()=>setTab(String(key))}><C size={16}/>{String(title)}</button>
     })}</div>
@@ -102,7 +151,7 @@ export function ProjectsDialog({close,notice,selected}:{close:()=>void;notice:(v
       }}/></label><button className="subtle" onClick={backup}><Database size={16}/> Резервная копия</button>{hostedStudio&&<a className="subtle" href="/admin/boiler-room-studio/downloads/boiler-room-studio.zip" download>Автономная версия ZIP</a>}</div>
       <Txt label="Название текущего объекта" value={s.p.name} onChange={v=>s.commit(p=>p.name=v.trim()||p.name)}/>
       <div className="project-list">{[...s.projects].sort((a,b)=>b.updated-a.updated).map(p=><div className="project-row" key={p.id}><FolderOpen size={20}/><button onClick={()=>{s.open(p.id);close()}}><strong>{p.name}</strong><small>{p.units.length} элементов · {new Date(p.updated).toLocaleString('ru-RU')}</small></button>{p.id===s.p.id&&<span className="status-pill">Открыт</span>}<IconButton label="Копировать проект" onClick={()=>open({...structuredClone(p),id:uid(),name:p.name+' · копия',updated:Date.now()})}><Copy size={17}/></IconButton></div>)}</div>
-    </>:tab==='versions'?<>
+    </>:tab==='server'?<ServerProjects close={close} notice={notice}/>:tab==='versions'?<>
       <div className="dialog-actions left">
         <label className="field">Название версии<input value={versionName} onChange={e=>setVersionName(e.target.value)} placeholder="Например, до переноса котла"/></label>
         <button className="primary" onClick={()=>{s.version(versionName.trim());setVersionName('');notice('Версия сохранена')}}><Save size={16}/> Сохранить версию</button></div>

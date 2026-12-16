@@ -40,6 +40,34 @@ function metadataMark(a:Archive){
   const {projects:_,...metadata}=a
   return hashValue(metadata)
 }
+export type ServerProjectRow={id:string;name:string;updated:number;units:number}
+async function readServerProjectPath(suffix:string,signal:AbortSignal){
+  const res=await fetch(endpoint+'/projects'+suffix,{credentials:'same-origin',cache:'no-store',signal})
+  if(res.status===404)throw new Error('Серверный список или проект не найден.')
+  if(!res.ok)throw new Error(syncHttpDetail(res.status))
+  return await res.json()
+}
+export async function listServerProjects(signal:AbortSignal):Promise<ServerProjectRow[]>{
+  const result=await readServerProjectPath('',signal)
+  if(!Array.isArray(result?.projects)||!result.projects.every((r:ServerProjectRow)=>r&&
+      typeof r.id==='string'&&typeof r.name==='string'&&Number.isFinite(r.updated)&&Number.isInteger(r.units)))
+    throw new Error('Сервер вернул неверный список проектов.')
+  return result.projects
+}
+export async function getServerProject(id:string,signal:AbortSignal):Promise<Project>{
+  const result=await readServerProjectPath('/'+encodeURIComponent(id),signal)
+  if(result?.project?.id!==id)throw new Error('Сервер вернул другой проект.')
+  return result.project
+}
+export function openCheckedServerProject(project:Project){
+  const store=useStore.getState()
+  const existing=store.projects.find(p=>p.id===project.id)
+  if(!existing){store.openMissingServerProject(project);return}
+  if(stable(existing)!==stable(project))
+    throw new Error('На устройстве есть другая версия. Она не изменена. Серверный вариант можно скачать кнопкой JSON.')
+  store.open(existing.id)
+}
+
 async function writeProject(project:Project,revision?:number,returnConflict=false){
   const copy=revision===undefined
   const body=await encodeWorkspaceSave({project,revision})

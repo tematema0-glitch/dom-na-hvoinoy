@@ -57,7 +57,7 @@ async function login(base) {
 
 test('CAD gates all entry points with the real owner session and keeps assets private',async t=>{
  const base=await runSite(t);
- const resources=['/','/assets/catalog.js','/downloads/boiler-room-studio.zip','/api/workspace','/icon.png','/sw.js'];
+ const resources=['/','/assets/catalog.js','/downloads/boiler-room-studio.zip','/api/workspace','/api/workspace/projects','/api/workspace/projects/any','/icon.png','/sw.js'];
  for(const cookie of ['', 'hvoinaya_member=guest; hvoinaya_admin=expired']){
   for(const entry of resources){
    const response=await fetch(base+prefix+entry,{headers:{cookie}});
@@ -213,4 +213,12 @@ test('single-project sync preserves the rest of the archive and rejects stale wr
  const remote=await (await fetch(url,{headers:{cookie}})).json();
  assert.equal(remote.revision,rev+3);
  assert.deepEqual(remote.archive,{...initial,projects:[changed,initial.projects[1],copy]});
+ const list=await fetch(url+'/projects',{headers:{cookie}});
+ assert.equal(list.status,200);
+ const catalog=await list.json();
+ assert.deepEqual(catalog.projects.find(p=>p.id===copy.id),{id:copy.id,name:copy.name,updated:copy.updated,units:0});
+ assert.deepEqual(await (await fetch(url+'/projects/'+copy.id,{headers:{cookie}})).json(),{project:copy});
+ assert.equal((await fetch(url+'/projects/unknown',{headers:{cookie}})).status,404);
+ assert.equal((await (await fetch(url,{headers:{cookie}})).json()).revision,remote.revision);
+
 });

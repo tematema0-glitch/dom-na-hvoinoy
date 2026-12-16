@@ -97,6 +97,33 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
   return res.json(result.rows[0] ?? {revision:0, archive:null});
  });
 
+ // The owner can browse a small server index even when this device cannot
+ // synchronize the full archive. Both routes are GET-only and non-mutating.
+ router.get('/api/workspace/projects', async (_req, res) => {
+  if (!pool) return unavailable(res);
+  await ensureSchema();
+  const result=await pool.query(`
+   SELECT item->>'id' AS id, item->>'name' AS name,
+          (item->>'updated')::double precision AS updated,
+          jsonb_array_length(item->'units') AS units
+   FROM boiler_cad_workspace w
+   CROSS JOIN LATERAL jsonb_array_elements(w.archive->'projects') AS j(item)
+   WHERE w.id=1 ORDER BY updated DESC, id LIMIT 2000`);
+  res.json({projects:result.rows});
+ });
+ router.get('/api/workspace/projects/:id', async (req, res) => {
+  if (!pool) return unavailable(res);
+  const id=req.params.id;
+  if (!id||id.length>160) return res.status(400).json({error:'Некорректный проект'});
+  await ensureSchema();
+  const result=await pool.query(`
+    SELECT item AS project FROM boiler_cad_workspace w
+    CROSS JOIN LATERAL jsonb_array_elements(w.archive->'projects') AS j(item)
+    WHERE w.id=1 AND item->>'id'=$1 LIMIT 1`,[id]);
+  if(!result.rows.length)return res.status(404).json({error:'Проект не найден на сервере'});
+  res.json(result.rows[0]);
+ });
+
  const checkWrite = (req, res, next) => {
   if (!sameOrigin(req, canonicalOrigin)) return res.status(403).json({error:'Запись разрешена из редактора'});
   if (!req.is('application/json', gzipType)) return res.status(415).json({error:'Ожидается JSON или архив gzip'});

@@ -236,6 +236,7 @@ fieldset{padding:0;margin:0;border:0;min-width:0}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px}.dialog-actions.left{justify-content:flex-start;margin:10px 0}
 .dialog-tabs,.doc-tabs{display:flex;gap:5px;border-bottom:1px solid var(--edge);margin-bottom:10px}
 .dialog-tabs button,.doc-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:35px;padding:0 10px;color:var(--muted);border-bottom:2px solid transparent;font-weight:640;font-size:.8rem}
+.dialog-tabs.project-tabs{flex-wrap:wrap}
 .dialog-tabs button.current,.doc-tabs button.current{color:var(--blue);border-color:var(--blue)}
 .project-list{display:grid;gap:6px}
 .project-row{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px;border:1px solid var(--edge);background:var(--panel);color:var(--secondary);border-radius:7px;min-width:0;min-height:49px}

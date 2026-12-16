@@ -105,7 +105,7 @@ function guard(v:unknown):v is Project{
 }
 type Store=Archive&{
   p:Project; past:Project[]; future:Project[]; ready:boolean; saving:boolean; storageError:string;remoteGeneration:number;initialDemoId:string;installerProfiles:InstallerProfile[];
-  init:()=>Promise<void>; commit:(change:(draft:Project)=>void)=>void; open:(id:string)=>void; add:(p:Project)=>void;
+  init:()=>Promise<void>; commit:(change:(draft:Project)=>void)=>void; open:(id:string)=>void; add:(p:Project)=>void; openMissingServerProject:(raw:unknown)=>void;
   undo:()=>void;redo:()=>void; saveCad:(id:string,cad:Project["cad"])=>void; version:(name?:string)=>void; restore:(v:Version)=>void; saveItem:(i:Item)=>void;
   saveRemoteArchive:(archive:Archive)=>Promise<void>; saveTemplate:(t:Template)=>void; importFile:(v:unknown)=>void;
   saveInstallerProfile:(p:InstallerProfile)=>void; removeInstallerProfile:(id:string)=>void;
@@ -253,6 +253,14 @@ export const useStore=create<Store>((set,get)=>{
     },
     open:id=>{const p=get().projects.find(p=>p.id===id);if(p)use(p)},
     add:p=>use({...p,press:p.press??(get().p.press?structuredClone(get().p.press):undefined)}),
+    openMissingServerProject:raw=>{
+      if(!guard(raw))throw new Error('Сервер вернул проект неизвестного формата.')
+      if(get().projects.some(q=>q.id===raw.id))
+        throw new Error('На устройстве уже есть проект с таким ID. Локальная версия не изменена.')
+      const p=migrateProject(raw)
+      loadCamera(p)
+      use(p)
+    },
     undo:()=>{const {past,p,future}=get();const previous=past.at(-1);if(previous)use({...previous,cad:p.cad,updated:Date.now()},past.slice(0,-1),[p,...future])},
     redo:()=>{const {past,p,future}=get();if(future.length)use({...future[0],cad:p.cad,updated:Date.now()},[...past,p],future.slice(1))},
     version:name=>{const p=withCamera(get().p);const v={name,id:uid(),projectId:p.id,date:Date.now(),project:structuredClone(p)};set({versions:[v,...get().versions]});persist([['versions',v]])},
