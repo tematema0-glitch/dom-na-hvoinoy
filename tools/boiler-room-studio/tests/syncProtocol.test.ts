@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseSyncReply, syncHttpDetail } from '../src/syncProtocol'
+import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail } from '../src/syncProtocol'
 
 test('серверное сохранение подтверждает только следующую ожидаемую версию',()=>{
   assert.deepEqual(parseSyncReply({revision:9},'PUT',8),{revision:9,archive:null})
@@ -22,4 +22,18 @@ test('мобильная диагностика различает отказ с
   assert.match(syncHttpDetail(413),/размер/)
   assert.match(syncHttpDetail(503),/хранилище/)
   assert.match(syncHttpDetail(500),/HTTP 500/)
+})
+
+test('large saves use lossless gzip and small saves stay JSON', async () => {
+  const small = {revision:2, archive:{projects:[]}}
+  const json = await encodeWorkspaceSave(small)
+  assert.equal(json.type,'application/json')
+  assert.deepEqual(JSON.parse(await json.text()),small)
+
+  const large = {revision:2,archive:{projects:[{notes:'Котельная Ø28 '.repeat(100000)}]}}
+  const compressed = await encodeWorkspaceSave(large)
+  assert.equal(compressed.type,'application/gzip')
+  assert.ok(compressed.size < 100000)
+  const restored = await new Response(compressed.stream().pipeThrough(new DecompressionStream('gzip'))).text()
+  assert.deepEqual(JSON.parse(restored),large)
 })

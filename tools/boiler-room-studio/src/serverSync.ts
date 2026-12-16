@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { backupArchive, readStudioSetting, useStore, writeStudioSetting, type Archive } from './storage'
 import { uid } from './model'
-import { parseSyncReply, syncHttpDetail } from './syncProtocol'
+import { encodeWorkspaceSave, parseSyncReply, syncHttpDetail } from './syncProtocol'
 
 export const hostedStudio = import.meta.env.VITE_BRS_SERVER_SYNC === 'true'
 const root = '/admin/boiler-room-studio/'
@@ -66,9 +66,10 @@ async function request(method:'GET'|'PUT',body?:{revision:number;archive:Archive
   const timer=window.setTimeout(()=>controller.abort(),25000)
   try{
     const url=since===undefined?endpoint:endpoint+'?revision='+since
+    const encoded=body?await encodeWorkspaceSave(body):undefined
     const res=await fetch(url,{method,credentials:'same-origin',cache:'no-store',
-      headers:body?{'Content-Type':'application/json','X-Boiler-Room-Studio':'1'}:undefined,
-      body:body?JSON.stringify(body):undefined,signal:controller.signal})
+      headers:encoded?{'Content-Type':encoded.type,'X-Boiler-Room-Studio':'1'}:undefined,
+      body:encoded,signal:controller.signal})
     if(method==='PUT'&&res.status===409)return null
     if(!res.ok)throw new Error(syncHttpDetail(res.status))
     const value=await res.json().catch(()=>{throw new Error('Сервер вернул не JSON. Проверьте вход в кабинет владельца.')})

@@ -1,11 +1,17 @@
 import express from 'express';
 import { access, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { promisify, TextDecoder } from 'node:util';
+import { gunzip } from 'node:zlib';
 import path from 'node:path';
 
 export const cadPath = '/admin/boiler-room-studio';
 const originHeader = 'x-boiler-room-studio';
 const maxBytes = 32 * 1024 * 1024;
+const gzipType = 'application/gzip';
+const maxCompressedBytes = 8 * 1024 * 1024;
+const expandGzip = promisify(gunzip);
+const utf8 = new TextDecoder('utf-8', { fatal: true });
 const stateSql = `
  CREATE TABLE IF NOT EXISTS boiler_cad_workspace (
   id smallint PRIMARY KEY CHECK (id = 1),
@@ -90,11 +96,24 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
 
  router.put('/api/workspace', (req, res, next) => {
   if (!sameOrigin(req, canonicalOrigin)) return res.status(403).json({error:'Запись разрешена из редактора'});
-  if (!req.is('application/json')) return res.status(415).json({error:'Ожидается JSON'});
+  if (!req.is('application/json', gzipType)) return res.status(415).json({error:'Ожидается JSON или архив gzip'});
   if (!pool) return unavailable(res);
   next();
- }, express.json({limit:maxBytes, inflate:false}), async (req, res) => {
-  const {revision, archive} = req.body ?? {};
+ }, express.json({limit:maxBytes, inflate:false}),
+ express.raw({type:gzipType, limit:maxCompressedBytes, inflate:false}), async (req, res) => {
+  let payload = req.body;
+  if (req.is(gzipType)) {
+   if (!Buffer.isBuffer(payload)) return res.status(400).json({error:'Некорректный архив gzip'});
+   // Compress at the application layer, so a gateway sees the smaller binary
+   // body. Authenticate and check origin before parsing; cap both byte counts.
+   try {
+    payload = JSON.parse(utf8.decode(await expandGzip(payload, {maxOutputLength:maxBytes})));
+   } catch (error) {
+    if (error.code === 'ERR_BUFFER_TOO_LARGE') throw Object.assign(error, {status:413});
+    return res.status(400).json({error:'Некорректный архив gzip'});
+   }
+  }
+  const {revision, archive} = payload ?? {};
   if (!Number.isSafeInteger(revision) || revision < 0 || revision > 2147483646 || !validArchive(archive)) {
    return res.status(400).json({error:'Некорректный архив или версия проекта'});
   }
@@ -125,8 +144,8 @@ export function boilerRoomStudio({ pool, requireAdmin, assetDirectory, canonical
  router.use((_req,res) => res.status(404).json({error:'Ресурс редактора не найден'}));
  router.use((error,_req,res,next) => {
   if (res.headersSent) return next(error);
-  if (error.status === 413) return res.status(413).json({error:'Архив превышает лимит 32 МБ'});
-  if (error.status === 415) return res.status(415).json({error:'Сжатые запросы записи не поддерживаются'});
+  if (error.status === 413) return res.status(413).json({error:'Архив превышает допустимый размер'});
+  if (error.status === 415) return res.status(415).json({error:'Неподдерживаемая кодировка запроса'});
   if (error.status === 400) return res.status(400).json({error:'Некорректный запрос'});
   if (error.status === 404 || error.code === 'ENOENT') return res.status(404).json({error:'Ресурс редактора не найден'});
   console.error('Boiler room studio failure', error.code || error.name);

@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import express from 'express';
+import { gzipSync } from 'node:zlib';
+import { boilerRoomStudio } from '../boiler-room-studio.js';
 
 const database = process.env.BRS_TEST_DATABASE_URL || '';
 const owner = {phone:'79990000001',password:'local-cad-test-only'};
@@ -130,4 +133,55 @@ test('PostgreSQL persists CAD drafts and arbitrates concurrent owner sessions', 
  assert.equal((await get(a)).headers.get('cache-control'),'private, no-store');
  const bookings=await db.query('SELECT count(*)::int AS count FROM bookings');
  assert.equal(bookings.rows[0].count,0);
+});
+
+test('CAD accepts a compressed large archive without weakening owner and revision checks',async t=>{
+ const app=express();
+ const mock={revision:0,archive:null};
+ const pool={query:async(sql,args)=>{
+  if(sql.includes('CREATE TABLE'))return {rows:[]};
+  if(sql.startsWith('SELECT'))return {rows:mock.revision?[{
+   revision:mock.revision,archive:args[0]===mock.revision?null:mock.archive
+  }]:[]};
+  if(sql.includes('INSERT INTO')?mock.revision!==0:args[1]!==mock.revision)return {rows:[]};
+  mock.archive=JSON.parse(args[0]);
+  return {rows:[{revision:++mock.revision}]};
+ }};
+ const canonicalOrigin='https://owner.example';
+ app.use(prefix,boilerRoomStudio({pool,canonicalOrigin,assetDirectory:tmpdir(),requireAdmin:(req,res)=>{
+  if(req.get('cookie')==='owner=fixture')return true;
+  res.sendStatus(401);
+  return false;
+ }}));
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+ t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port+prefix+'/api/workspace';
+ const headers={Cookie:'owner=fixture',Origin:canonicalOrigin,'X-Boiler-Room-Studio':'1','Content-Type':'application/gzip'};
+ const largeProject={...project,notes:'Проверка '.repeat(750000)};
+ const largeArchive={...archive,projects:[largeProject],
+  versions:[{id:'cp',projectId:project.id,project:largeProject}]};
+ const bytes=Buffer.from(JSON.stringify({revision:0,archive:largeArchive}));
+ const body=gzipSync(bytes);
+ assert.ok(bytes.length>8*1024*1024);
+ assert.ok(bytes.length<32*1024*1024);
+ assert.ok(body.length<1024*1024);
+ const put=(body,extra={})=>fetch(url,{method:'PUT',headers:{...headers,...extra},body});
+ assert.equal((await put(body,{Cookie:''})).status,401);
+ assert.equal((await put(body,{Origin:'https://other.invalid'})).status,403);
+ assert.equal((await put(body,{'Sec-Fetch-Site':'cross-site'})).status,403);
+ assert.equal((await put(body,{'Content-Encoding':'gzip'})).status,415);
+ assert.equal((await put(Buffer.from('not gzip'))).status,400);
+ assert.equal((await put(gzipSync(Buffer.from('not json')))).status,400);
+ assert.equal((await put(gzipSync(Buffer.alloc(32*1024*1024+1,65)))).status,413);
+ assert.equal(mock.revision,0);
+ const accepted=await put(body);
+ assert.equal(accepted.status,200);
+ assert.equal((await accepted.json()).revision,1);
+ assert.equal((await put(body)).status,409);
+ const device=await (await fetch(url,{headers:{Cookie:headers.Cookie}})).json();
+ assert.equal(device.revision,1);
+ assert.deepEqual(device.archive,largeArchive);
+ const old=await put(JSON.stringify({revision:1,archive}),{'Content-Type':'application/json'});
+ assert.equal(old.status,200);
+ assert.deepEqual(mock.archive,archive);
 });

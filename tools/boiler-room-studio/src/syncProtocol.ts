@@ -1,3 +1,22 @@
+import { gzipSync } from 'fflate'
+
+const compressAboveBytes = 1024 * 1024
+export async function encodeWorkspaceSave(value:unknown){
+  const json=JSON.stringify(value)
+  const blob=new Blob([json],{type:'application/json'})
+  if(blob.size<compressAboveBytes)return blob
+  // Materialize the gzip so fetch can send it with a known length, including
+  // in browsers which do not support streaming request bodies.
+  if(typeof CompressionStream==='function'){
+    try{
+      const data=await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob()
+      return new Blob([data],{type:'application/gzip'})
+    }catch{/* Fall back to the already bundled compressor. */}
+  }
+  const bytes=new Uint8Array(gzipSync(new Uint8Array(await blob.arrayBuffer()),{level:3}))
+  return new Blob([bytes],{type:'application/gzip'})
+}
+
 const maxRevision=2147483647
 const isObject=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 
